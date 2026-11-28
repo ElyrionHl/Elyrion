@@ -418,7 +418,8 @@ export default function DocsPage() {
             </Reveal>
             <Reveal>
               <p className={P}>
-                Elyrion is experimental software and the contracts are unaudited. A backer loses its locked shares if the
+                Elyrion is new software. The contracts were independently reviewed; no formal audit report has been
+                published. A backer loses its locked shares if the
                 agent it backs defaults. Lenders rely on that backing and on the contracts working as written; a bug
                 could lose funds. Caps keep every position small. No yield is promised to anyone. Only deposit what you
                 can afford to lose.

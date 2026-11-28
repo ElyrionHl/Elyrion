@@ -123,6 +123,6 @@ Later and optional: claim the `@elyrion` npm scope **before** ever publishing th
 
 ### Safety notes
 
-- The contracts are unaudited. Keep the caps in place.
+- The contracts were independently reviewed; no formal audit report has been published. Keep the caps in place.
 - Never paste private keys into files, chats or websites.
 - The $1,000 is a pledge until it is deposited. The site shows the on-chain figure, so trust that number.

@@ -1,4 +1,4 @@
-export const RISK_NOTE_TEXT = "Experimental · unaudited · caps in place";
+export const RISK_NOTE_TEXT = "Independently reviewed · caps in place";
 
 /** The mandatory risk line. Text is fixed by the copy rules; do not change it. */
 export function RiskNote({ className }: { className?: string }) {

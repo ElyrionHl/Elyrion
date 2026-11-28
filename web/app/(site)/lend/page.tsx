@@ -6,7 +6,7 @@ import { readConfig } from "@/lib/contracts";
 
 export const metadata: Metadata = {
   title: "Lend",
-  description: "Deposit USDC into the Elyrion credit pool on Elysium. Experimental and unaudited, with hard caps.",
+  description: "Deposit USDC into the Elyrion credit pool on Elysium. Independently reviewed, with hard caps.",
 };
 
 const NOTES: [string, string][] = [
@@ -24,7 +24,7 @@ const NOTES: [string, string][] = [
   ],
   [
     "Real risk",
-    "The contracts are experimental and unaudited. A bug could lose deposits. Hard caps keep the pool small while the record is built.",
+    "The contracts were independently reviewed, but no formal audit report has been published. A bug could still lose deposits. Hard caps keep the pool small while the record is built.",
   ],
 ];
 

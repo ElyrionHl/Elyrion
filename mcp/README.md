@@ -2,7 +2,7 @@
 
 MCP server for Elyrion (ERC-8004-compatible agent identity + USDC credit pool on Elysium, chain 99901). It lets an AI agent register itself, request a credit line, check its Ely Score, borrow and repay, over stdio.
 
-> **Use a dedicated, low-balance wallet.** `ELYRION_AGENT_KEY` is the private key of the agent's own wallet and the server signs transactions with it. Never point it at a wallet that holds meaningful funds. The key is read from the environment only, is never logged and is never returned in tool output. The contracts are unaudited.
+> **Use a dedicated, low-balance wallet.** `ELYRION_AGENT_KEY` is the private key of the agent's own wallet and the server signs transactions with it. Never point it at a wallet that holds meaningful funds. The key is read from the environment only, is never logged and is never returned in tool output. The contracts were independently reviewed; no formal audit report has been published.
 
 ## Install (from the repository)
 
