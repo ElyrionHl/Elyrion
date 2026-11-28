@@ -299,6 +299,40 @@
   }
 }
 
+/* Live Ledger: a linear marquee (constant speed is the point); everything else uses --ease. */
+.ledger-viewport {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+}
+.ledger-track {
+  animation: ledger-scroll var(--ledger-dur, 60s) linear infinite;
+  will-change: transform;
+}
+.ledger:hover .ledger-track,
+.ledger:focus-within .ledger-track {
+  animation-play-state: paused;
+}
+@keyframes ledger-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.ledger-item {
+  transition:
+    color 0.5s var(--ease),
+    text-shadow 1.6s var(--ease);
+}
+.ledger-item:hover {
+  color: var(--gold);
+}
+.ledger [data-fresh] .ledger-item {
+  color: var(--gold);
+  text-shadow: 0 0 14px rgba(226, 197, 139, 0.55);
+}
+
 /* Pledge Gate */
 .gate-stage {
   background: radial-gradient(60% 60% at 50% 42%, rgba(226, 197, 139, 0.08), transparent 70%);
@@ -481,6 +515,14 @@
   }
   .audience:hover {
     transform: none;
+  }
+  .ledger-track {
+    animation: none;
+  }
+  .ledger-viewport {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .prescore-card {
     transform: none;

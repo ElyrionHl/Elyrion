@@ -4,6 +4,7 @@ import { MAX_URI_BYTES, metaOf } from "./agent-uri";
 export { MAX_URI_BYTES, metaOf };
 import { makePublicClient } from "./chain";
 import { identityAbi, poolAbi, readConfig, type ContractConfig } from "./contracts";
+import { LEDGER_SIZE, type LedgerKind } from "./ledger";
 import { byPosition, CHUNK, CONCURRENCY, eventsOf, fetchLogs, type Ev } from "./logs";
 
 export type AgentStatus = "registered" | "requested" | "active" | "defaulted";
@@ -33,6 +34,21 @@ export interface RecentEvent {
   kind: "Borrowed" | "Repaid";
   agentId: number;
   block: bigint;
+}
+
+/** One Live Ledger line: an Elyrion event with its tx. */
+export interface LedgerEvent {
+  kind: LedgerKind;
+  /** Agent events only. */
+  agentId: number | null;
+  /** Deposited/Withdrawn only: the lender. */
+  account: Address | null;
+  /** USDC, 6 decimals; null when the event carries none. */
+  amount: bigint | null;
+  block: bigint;
+  tx: Hash | null;
+  /** Unix seconds of the block; null when it could not be read. */
+  time: number | null;
 }
 
 /** Freshness of a read: `stale` when the last refresh failed and an older good snapshot is served. */
@@ -99,6 +115,20 @@ interface Snapshot {
   agents: AgentRow[];
   loans: AgentLoan[];
   counters: { loansRepaid: number; defaults: number; recentEvents: RecentEvent[] };
+  /** Newest first. */
+  ledger: Omit<LedgerEvent, "time">[];
+  /** Chain head at the last scan. */
+  head: bigint;
+}
+
+export interface Ledger extends Freshness {
+  /** Newest first, at most LEDGER_SIZE. */
+  events: LedgerEvent[];
+  /** Chain head at the last scan; null without a snapshot. */
+  head: bigint | null;
+  pledgeOk: boolean;
+  /** pool.depositedOf(pool.treasury()). */
+  treasuryDeposited: bigint;
 }
 
 interface Draft {
@@ -122,12 +152,24 @@ interface Folded {
   loansRepaid: number;
   defaults: number;
   flow: RecentEvent[];
+  /** Oldest first, at most LEDGER_SIZE. */
+  ledger: Omit<LedgerEvent, "time">[];
+  head: bigint;
 }
 
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
 
 const ID_EVENTS = eventsOf(identityAbi, ["Registered", "AgentURISet", "Transfer"]);
-const POOL_EVENTS = eventsOf(poolAbi, ["LineRequested", "LineOpened", "LineClosed", "Borrowed", "Repaid", "Defaulted"]);
+const POOL_EVENTS = eventsOf(poolAbi, [
+  "LineRequested",
+  "LineOpened",
+  "LineClosed",
+  "Borrowed",
+  "Repaid",
+  "Defaulted",
+  "Deposited",
+  "Withdrawn",
+]);
 
 
 export interface IndexerOptions {
@@ -137,7 +179,7 @@ export interface IndexerOptions {
 }
 
 function emptyFolded(): Folded {
-  return { lastScanned: null, drafts: new Map(), loans: new Map(), loansRepaid: 0, defaults: 0, flow: [] };
+  return { lastScanned: null, drafts: new Map(), loans: new Map(), loansRepaid: 0, defaults: 0, flow: [], ledger: [], head: 0n };
 }
 
 /**
@@ -202,8 +244,28 @@ export function createIndexer(cfg: ContractConfig, client: PublicClient, opts: I
     d.endpoint = m.endpoint;
   }
 
+  /** Block timestamps (unix seconds) of ledger lines, by block number. */
+  const blockTimes = new Map<string, number>();
+
+  /** Appends a ledger line for a Registered or pool event (Deposited/Withdrawn name the lender). */
+  function toLedger(l: Ev) {
+    const a = l.args ?? {};
+    const lender = l.eventName === "Deposited" || l.eventName === "Withdrawn";
+    const amount = lender ? a.assets : a.amount;
+    folded.ledger.push({
+      kind: l.eventName as LedgerKind,
+      agentId: lender || a.agentId === undefined ? null : Number(a.agentId),
+      account: lender ? ((a.lender as Address | undefined) ?? null) : null,
+      amount: amount === undefined || amount === null ? null : BigInt(amount),
+      block: l.blockNumber,
+      tx: l.transactionHash ?? null,
+    });
+  }
+
   function fold(idLogs: Ev[], poolLogs: Ev[]) {
+    const ledgerLogs: Ev[] = [...poolLogs];
     for (const l of idLogs.sort(byPosition)) {
+      if (l.eventName === "Registered") ledgerLogs.push(l);
       if (l.eventName === "Registered") {
         const d = draft(l.args.agentId);
         d.owner = l.args.owner;
@@ -267,11 +329,15 @@ export function createIndexer(cfg: ContractConfig, client: PublicClient, opts: I
       }
     }
     if (folded.flow.length > 20) folded.flow.splice(0, folded.flow.length - 20);
+    // Identity and pool logs interleave by chain position (the Registered event precedes its LineRequested).
+    for (const l of ledgerLogs.sort(byPosition)) toLedger(l);
+    if (folded.ledger.length > LEDGER_SIZE) folded.ledger.splice(0, folded.ledger.length - LEDGER_SIZE);
   }
 
   /** Scans new blocks in windows, committing each fully fetched window. Returns true when caught up. */
   async function scan(): Promise<boolean> {
     const head = await client.getBlockNumber();
+    folded.head = head;
     const target = head > SAFE_LAG ? head - SAFE_LAG : 0n;
     const started = now();
     const window = CHUNK * BigInt(CONCURRENCY);
@@ -351,6 +417,8 @@ export function createIndexer(cfg: ContractConfig, client: PublicClient, opts: I
         defaults: folded.defaults,
         recentEvents: [...folded.flow].reverse(),
       },
+      ledger: [...folded.ledger].reverse(),
+      head: folded.head,
     };
   }
 
@@ -414,7 +482,35 @@ export function createIndexer(cfg: ContractConfig, client: PublicClient, opts: I
     };
   }
 
+  /** Reads each block's timestamp once and caches it; a failed read leaves that time unknown. */
+  async function readTimes(blocks: bigint[]): Promise<void> {
+    const missing = [...new Set(blocks.map(String))].filter((b) => !blockTimes.has(b));
+    await Promise.all(
+      missing.map(async (b) => {
+        try {
+          const blk = await client.getBlock({ blockNumber: BigInt(b) });
+          blockTimes.set(b, Number(blk.timestamp));
+        } catch {
+          // Unknown time: the line shows without "ago".
+        }
+      }),
+    );
+  }
+
   return {
+    /** Latest Elyrion events with block times, the chain head and the treasury deposit, for the Live Ledger. */
+    async getLedger(): Promise<Ledger> {
+      const [{ snap: s, fresh }, p] = await Promise.all([snapshot(), readPledge()]);
+      const lines = s?.ledger ?? [];
+      await readTimes(lines.map((e) => e.block));
+      return {
+        ...fresh,
+        events: lines.map((e) => ({ ...e, time: blockTimes.get(e.block.toString()) ?? null })),
+        head: s ? s.head : null,
+        pledgeOk: p.ok,
+        treasuryDeposited: p.deposited,
+      };
+    },
     async getStats(): Promise<Stats> {
       const [{ snap: s, fresh }, p] = await Promise.all([snapshot(), readPledge()]);
       return {
@@ -489,6 +585,7 @@ function indexer() {
 
 export const getStats = () => indexer().getStats();
 export const getPledge = () => indexer().getPledge();
+export const getLedger = () => indexer().getLedger();
 export const getAgents = () => indexer().getAgents();
 export const getAgent = (id: number) => indexer().getAgent(id);
 export const getAgentsByOwner = (owner: string) => indexer().getAgentsByOwner(owner);

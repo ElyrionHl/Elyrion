@@ -4,8 +4,16 @@ import { Providers } from "@/components/Providers";
 import { Nav } from "@/components/brand/Nav";
 import { SmoothScroll } from "@/components/brand/SmoothScroll";
 import { CleanHash } from "@/components/brand/CleanHash";
+import { SiteLedger } from "@/components/brand/LiveLedger";
 import { explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
+
+/** Explorer link for the treasury wallet (the pool when unset), for the Live Ledger's treasury line. */
+function treasuryHref(): string | undefined {
+  const { treasury, pool } = readConfig();
+  const a = treasury ?? pool;
+  return a ? explorerAddressUrl(a) : undefined;
+}
 
 /** Configured contract addresses for the footer. Unset ones are left out. */
 function footerAddresses(): FooterAddress[] {
@@ -35,6 +43,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
         <main id="main" className="flex-1">
           {children}
         </main>
+        <SiteLedger treasuryHref={treasuryHref()} />
         <Footer addresses={footerAddresses()} />
       </div>
     </Providers>

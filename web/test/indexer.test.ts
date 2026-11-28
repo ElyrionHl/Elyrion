@@ -64,6 +64,10 @@ function mockClient(logs: Log[], reports: Record<string, Report> = {}, head = 1_
       if (m.fail.logs) throw new Error("rpc down");
       return m.head.value;
     },
+    getBlock: async ({ blockNumber }: { blockNumber: bigint }) => {
+      if (blockNumber === 13n) throw new Error("no such block");
+      return { timestamp: 1_700_000_000n + blockNumber };
+    },
     getLogs: async ({ address, fromBlock, toBlock }: { address: string; fromBlock: bigint; toBlock: bigint }) => {
       m.calls.getLogs.push({ address, fromBlock, toBlock });
       if (m.fail.logs) throw new Error("rpc down");
@@ -389,5 +393,48 @@ describe("indexer pledge read", () => {
   it("is not configured without a pool address", async () => {
     const ix = createIndexer({ deployBlock: 1n }, {} as PublicClient);
     expect(await ix.getPledge()).toMatchObject({ ok: false, error: "not configured", deposited: 0n });
+  });
+});
+
+describe("indexer ledger", () => {
+  it("lists Elyrion events newest first, with amounts, lenders, txs and block times", async () => {
+    const r = { ...reg(1n), blockNumber: 10n, logIndex: 1, transactionHash: "0xaa" };
+    const q = { ...requested(1n), blockNumber: 10n, logIndex: 2, transactionHash: "0xaa" };
+    const d = {
+      ...poolLog("Deposited", { lender: TREASURY, assets: 1_000_000_000n, shares: 1n }),
+      blockNumber: 12n,
+      transactionHash: "0xbb",
+    };
+    const b = {
+      ...poolLog("Borrowed", { loanId: 1n, agentId: 1n, amount: 5_000_000n, fee: 1n, dueAt: 9n }),
+      blockNumber: 13n,
+    };
+    const m = mockClient([b, d, q, r], {}, 100n);
+    m.pledge.deposited = 1_000_000_000n;
+    const ledger = await createIndexer(cfg, m.client).getLedger();
+    expect(ledger.ok).toBe(true);
+    expect(ledger.head).toBe(100n);
+    expect(ledger.pledgeOk).toBe(true);
+    expect(ledger.treasuryDeposited).toBe(1_000_000_000n);
+    expect(ledger.events).toEqual([
+      { kind: "Borrowed", agentId: 1, account: null, amount: 5_000_000n, block: 13n, tx: null, time: null },
+      { kind: "Deposited", agentId: null, account: TREASURY, amount: 1_000_000_000n, block: 12n, tx: "0xbb", time: 1_700_000_012 },
+      { kind: "LineRequested", agentId: 1, account: null, amount: 5n, block: 10n, tx: "0xaa", time: 1_700_000_010 },
+      { kind: "Registered", agentId: 1, account: null, amount: null, block: 10n, tx: "0xaa", time: 1_700_000_010 },
+    ]);
+  });
+
+  it("keeps only the newest LEDGER_SIZE lines and leaves /api/stats events unchanged", async () => {
+    const logs = Array.from({ length: 30 }, (_, i) => reg(BigInt(i + 1)));
+    const ix = createIndexer(cfg, mockClient(logs, {}, 10_000n).client);
+    const ledger = await ix.getLedger();
+    expect(ledger.events).toHaveLength(24);
+    expect(ledger.events[0].agentId).toBe(30);
+    expect((await ix.getStats()).recentEvents).toEqual([]);
+  });
+
+  it("is empty with no snapshot", async () => {
+    const ix = createIndexer({ identity: undefined, pool: undefined, deployBlock: 0n }, {} as PublicClient);
+    expect(await ix.getLedger()).toMatchObject({ ok: false, events: [], head: null, pledgeOk: false });
   });
 });

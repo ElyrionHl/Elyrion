@@ -7,7 +7,8 @@ import { Hero } from "@/components/hero/Hero";
 import { PledgeGate } from "@/components/PledgeGate";
 import { explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
-import { getPledge, getStats } from "@/lib/indexer";
+import { getLedger, getPledge, getStats } from "@/lib/indexer";
+import { LiveLedger, type LedgerInitial } from "@/components/brand/LiveLedger";
 
 /** Re-render at most every 15 s (the indexer caches chain reads for the same TTL). */
 export const revalidate = 15;
@@ -117,9 +118,22 @@ function SectionHead({
 
 export default async function Home() {
   // The pledge is read on its own, so it still shows when the log scan behind the stats fails.
-  const [stats, pledge] = await Promise.all([getStats(), getPledge()]);
+  const [stats, pledge, ledger] = await Promise.all([getStats(), getPledge(), getLedger()]);
   const { pool, treasury } = readConfig();
   const pledgeAddress = treasury ?? pool;
+  const ledgerInitial: LedgerInitial = {
+    events: ledger.events.map((e) => ({
+      kind: e.kind,
+      agentId: e.agentId,
+      account: e.account,
+      amount: e.amount === null ? null : e.amount.toString(),
+      block: e.block.toString(),
+      tx: e.tx,
+      time: e.time,
+    })),
+    head: ledger.head === null ? null : ledger.head.toString(),
+    treasury: ledger.pledgeOk ? ledger.treasuryDeposited.toString() : null,
+  };
 
   return (
     <>
@@ -137,6 +151,12 @@ export default async function Home() {
             block: e.block.toString(),
           })),
         }}
+      />
+
+      <LiveLedger
+        variant="hero"
+        initial={ledgerInitial}
+        treasuryHref={pledgeAddress ? explorerAddressUrl(pledgeAddress) : undefined}
       />
 
       <PledgeGate
