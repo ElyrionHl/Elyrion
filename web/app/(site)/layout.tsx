@@ -3,6 +3,7 @@ import { ConnectButton } from "@/components/ConnectButton";
 import { Providers } from "@/components/Providers";
 import { Nav } from "@/components/brand/Nav";
 import { SmoothScroll } from "@/components/brand/SmoothScroll";
+import { CleanHash } from "@/components/brand/CleanHash";
 import { explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
 
@@ -29,6 +30,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
     <Providers>
       <div className="site-shell relative flex min-h-dvh flex-1 flex-col">
         <SmoothScroll />
+        <CleanHash />
         <Nav className="site-nav" action={<ConnectButton />} />
         <main id="main" className="flex-1">
           {children}
