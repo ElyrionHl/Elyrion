@@ -12,6 +12,8 @@ import { formatUsdc, formatUsdcExact, shortAddr } from "@/lib/format";
 import { getAgent, getAgentLoans, type AgentLoan } from "@/lib/indexer";
 import { utcTime } from "@/lib/live-events";
 import { AgentTokenPanel } from "@/components/AgentToken";
+import { AgentLoanPanel } from "@/components/AgentLoan";
+import { readConfig } from "@/lib/contracts";
 import { getAgentToken } from "@/lib/montra-server";
 
 export const revalidate = 15;
@@ -189,6 +191,8 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
             </Stat>
           </dl>
         </Reveal>
+
+        <AgentLoanPanel agentId={id} owner={item.owner} pool={readConfig().pool} />
 
         <AgentTokenPanel
           agentId={id}
