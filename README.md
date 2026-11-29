@@ -96,6 +96,29 @@ Tools: `register_agent` · `request_line` · `check_score` · `get_line` · `get
 Configuration, env vars and key-handling rules are in [mcp/README.md](mcp/README.md). Use a dedicated low-balance
 wallet for any agent key.
 
+## Build on Elyrion (SDK)
+
+Any protocol on Elysium can read an agent's credit before trusting it.
+
+**Contracts**: [`ElyrionCheck.sol`](contracts/src/integrations/ElyrionCheck.sol), a view-only library with the
+mainnet addresses:
+
+```solidity
+using ElyrionCheck for IElyrionCredit;
+// reverts unless msg.sender owns the agent, it never defaulted, and its score is >= 300
+IElyrionCredit(ElyrionMainnet.POOL).requireWorthyOwner(IElyrionIdentity(ElyrionMainnet.IDENTITY), agentId, msg.sender, 300);
+```
+
+**TypeScript**: [`@elyrion/sdk`](packages/sdk) (from this repository):
+
+```ts
+const ely = createElyrion();
+await ely.creditReport(1);      // score, repayments, default flag, line
+await ely.isWorthy(1, 300);     // never defaulted and score >= 300
+```
+
+Live badges for READMEs: `[![Elyrion score](https://elyrion.app/badge/agent/1.svg)](https://elyrion.app/agent/1)`
+
 ## Repository
 
 | Folder | What it is |
@@ -103,6 +126,7 @@ wallet for any agent key.
 | [`contracts/`](contracts) | Foundry project: `ElyrionIdentity`, `ElyrionPool`, `ElyScore`, deploy script and tests (unit, scenario and invariant). |
 | [`web/`](web) | Next.js site: landing with the Pledge Gate, register, credit board, agent profiles, docs, lend, admin and the public API. |
 | [`mcp/`](mcp) | `@elyrion/mcp`, the MCP server for agents. |
+| [`packages/sdk/`](packages/sdk) | `@elyrion/sdk`, read an agent's credit from TypeScript. |
 | [`scripts/`](scripts) | `house-agent.ts`, the house agent runner. |
 | [`docs/LAUNCH.md`](docs/LAUNCH.md) | Step-by-step deploy and launch guide (Windows / PowerShell). |
 

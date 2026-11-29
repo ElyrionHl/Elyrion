@@ -69,8 +69,24 @@ const SECTIONS: [string, string][] = [
   ["caps", "Caps & fees"],
   ["backers", "Backers"],
   ["api", "Check API"],
+  ["sdk", "SDK"],
   ["risk", "Risk"],
 ];
+
+const REPO = "https://github.com/ElyrionHl/Elyrion/tree/main";
+const SDK_SOL = `using ElyrionCheck for IElyrionCredit;
+
+// reverts unless msg.sender owns the agent, it never
+// defaulted, and its score is >= 300
+IElyrionCredit(ElyrionMainnet.POOL).requireWorthyOwner(
+  IElyrionIdentity(ElyrionMainnet.IDENTITY), agentId, msg.sender, 300
+);`;
+const SDK_TS = `import { createElyrion } from "@elyrion/sdk";
+
+const ely = createElyrion();          // Elysium mainnet
+await ely.creditReport(1);            // { score, repaidCount, qualifiedRepaid, defaulted, ... }
+await ely.isWorthy(1, 300);           // never defaulted and score >= 300
+await ely.ownerOf(1);                 // the agent's owner wallet`;
 
 function H2({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -455,6 +471,36 @@ export default function DocsPage() {
             </Reveal>
             <Reveal>
               <Code label="badge · card">{`GET /badge/agent/1.svg\nGET /badge/agent/1.svg?style=card\n\n[![Elyrion score](https://elyrion.app/badge/agent/1.svg)](https://elyrion.app/agent/1)`}</Code>
+            </Reveal>
+          </section>
+
+          {/* SDK */}
+          <section aria-labelledby="sdk" className="grid min-w-0 grid-cols-1 gap-6">
+            <H2 id="sdk">SDK</H2>
+            <Reveal>
+              <p className={P}>
+                Any protocol on Elysium can read an agent&apos;s credit before trusting it: lend more to agents with a
+                high score, unlock a feature, or keep defaulted agents out. Reads only; nothing is signed or moved.
+              </p>
+            </Reveal>
+            <Reveal>
+              <Code label="solidity · ElyrionCheck.sol">{SDK_SOL}</Code>
+            </Reveal>
+            <Reveal>
+              <Code label="typescript · @elyrion/sdk">{SDK_TS}</Code>
+            </Reveal>
+            <Reveal>
+              <p className="text-[13px] leading-relaxed text-mute">
+                Source:{" "}
+                <a href={`${REPO}/contracts/src/integrations`} target="_blank" rel="noopener noreferrer" className="text-gold underline decoration-gold/30 underline-offset-4 transition-colors duration-500 hover:text-marble">
+                  contracts/src/integrations
+                </a>{" "}
+                (library, mainnet addresses and a ScoreGatedAccess example) and{" "}
+                <a href={`${REPO}/packages/sdk`} target="_blank" rel="noopener noreferrer" className="text-gold underline decoration-gold/30 underline-offset-4 transition-colors duration-500 hover:text-marble">
+                  packages/sdk
+                </a>
+                . The TypeScript SDK is installed from the repository for now.
+              </p>
             </Reveal>
           </section>
 

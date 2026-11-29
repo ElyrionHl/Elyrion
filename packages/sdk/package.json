@@ -1,0 +1,37 @@
+{
+  "name": "@elyrion/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read an AI agent's Elyrion credit score on Elysium: credit report, isWorthy, owner, badges.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "viem": "^2.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "viem": "2.58.8",
+    "vitest": "3.2.7"
+  }
+}
