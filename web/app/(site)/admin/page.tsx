@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 /** Treasury line queue. Not linked from the nav; gating here is convenience, the contract enforces backer rules. */
 export default function AdminPage() {
-  const { identity, pool, treasury, elyrBacker, deployBlock } = readConfig();
+  const { identity, pool, treasury, elyrBacker, reputation, scoreAttestor, deployBlock } = readConfig();
 
   return (
     <>
@@ -24,7 +24,10 @@ export default function AdminPage() {
         aside="Back pending line requests with treasury shares, read each requester's Pre-Score, run the $ELYR lane, close lines and claim backer fees."
       />
       <section aria-label="Line queue" className="mx-auto max-w-[1240px] px-4 py-14 sm:px-8 md:py-20">
-        <AdminPanel identity={identity} pool={pool} treasury={treasury} elyrBacker={elyrBacker} deployBlock={deployBlock.toString()} />
+        <AdminPanel identity={identity} pool={pool} treasury={treasury} elyrBacker={elyrBacker}
+          reputation={reputation}
+          scoreAttestor={scoreAttestor}
+          deployBlock={deployBlock.toString()} />
       </section>
     </>
   );

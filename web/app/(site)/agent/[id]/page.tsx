@@ -14,6 +14,7 @@ import { utcTime } from "@/lib/live-events";
 import { AgentTokenPanel } from "@/components/AgentToken";
 import { AgentLoanPanel } from "@/components/AgentLoan";
 import { AgentStakePanel } from "@/components/AgentStake";
+import { AgentReputationPanel } from "@/components/AgentReputation";
 import { BadgeEmbed } from "@/components/BadgeEmbed";
 import { X_HANDLE, XGlyph } from "@/components/brand/XLink";
 import { shareText, shareUrl } from "@/lib/agent-card";
@@ -218,6 +219,7 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
 
         <AgentLoanPanel agentId={id} owner={item.owner} pool={readConfig().pool} />
         <AgentStakePanel agentId={id} owner={item.owner} pool={readConfig().pool} backer={readConfig().elyrBacker} />
+        <AgentReputationPanel agentId={id} pool={readConfig().pool} reputation={readConfig().reputation} attestor={readConfig().scoreAttestor} />
 
         <AgentTokenPanel
           agentId={id}

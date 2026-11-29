@@ -8,6 +8,7 @@ import { useConfig, usePublicClient, useWriteContract } from "wagmi";
 import { waitForTransactionReceipt } from "wagmi/actions";
 import { useElysiumWallet } from "@/components/ConnectButton";
 import { PreScoreHint } from "@/components/PreScoreHint";
+import { ReputationAdmin } from "@/components/ReputationAdmin";
 import { StakeLaneAdmin } from "@/components/StakeLaneAdmin";
 import { ErrorNote, Note, StatCell, TxLink } from "@/components/TxUi";
 import { poolAbi } from "@/lib/abi/ElyrionPool";
@@ -52,12 +53,16 @@ export function AdminPanel({
   pool,
   treasury,
   elyrBacker,
+  reputation,
+  scoreAttestor,
   deployBlock,
 }: {
   identity?: Address;
   pool?: Address;
   treasury?: Address;
   elyrBacker?: Address;
+  reputation?: Address;
+  scoreAttestor?: Address;
   deployBlock: string;
 }) {
   const config = useConfig();
@@ -359,6 +364,8 @@ export function AdminPanel({
           </section>
 
           <StakeLaneAdmin pool={pool!} backer={elyrBacker} treasury={treasury!} deployBlock={BigInt(deployBlock)} />
+
+          <ReputationAdmin identity={identity!} pool={pool!} reputation={reputation} attestor={scoreAttestor} />
         </>
       )}
     </div>

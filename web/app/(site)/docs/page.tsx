@@ -70,10 +70,19 @@ const SECTIONS: [string, string][] = [
   ["backers", "Backers"],
   ["api", "Check API"],
   ["sdk", "SDK"],
+  ["reputation", "ERC-8004 reputation"],
+  ["frameworks", "Agent frameworks"],
   ["risk", "Risk"],
 ];
 
 const REPO = "https://github.com/ElyrionHl/Elyrion/tree/main";
+const FRAMEWORKS_TS = `// elizaOS: read-only credit checks
+import { createElyrionPlugin } from "@elyrion/agents/elizaos";
+const character = { plugins: [createElyrionPlugin()], settings: { ELYRION_AGENT_ID: "7" } };
+
+// Coinbase AgentKit: checks, plus request line / borrow / repay from the agent's own wallet
+import { elyrionActionProvider } from "@elyrion/agents/agentkit";
+const agentkit = await AgentKit.from({ walletProvider, actionProviders: [elyrionActionProvider()] });`;
 const SDK_SOL = `using ElyrionCheck for IElyrionCredit;
 
 // reverts unless msg.sender owns the agent, it never
@@ -509,6 +518,44 @@ export default function DocsPage() {
                   packages/sdk
                 </a>
                 . The TypeScript SDK is installed from the repository for now.
+              </p>
+            </Reveal>
+          </section>
+
+          {/* ERC-8004 reputation */}
+          <section aria-labelledby="reputation" className="grid min-w-0 grid-cols-1 gap-6">
+            <H2 id="reputation">ERC-8004 reputation</H2>
+            <Reveal>
+              <p className={P}>
+                Scores can be published to an ERC-8004 Reputation Registry, the standard any agent app can read. The
+                client is the ElyrionScoreAttestor contract: it has no owner and no keys, and it can only write an
+                agent&apos;s live on-chain score (0 to 1000, tags <span className="num">elyrion-score</span> / 
+                <span className="num">credit</span>), once per change. Anyone can trigger an update from the
+                agent&apos;s page. Read it with <span className="num">getSummary(agentId, [attestor], &quot;elyrion-score&quot;, &quot;credit&quot;)</span>.
+              </p>
+            </Reveal>
+          </section>
+
+          {/* Agent frameworks */}
+          <section aria-labelledby="frameworks" className="grid min-w-0 grid-cols-1 gap-6">
+            <H2 id="frameworks">Agent frameworks</H2>
+            <Reveal>
+              <p className={P}>
+                Agents built on elizaOS or Coinbase AgentKit can check another agent&apos;s credit before trusting it.
+                With AgentKit, an agent can also run its own credit line from its own wallet. The wallet actions only run
+                on Elysium, and only for an agent that wallet owns.
+              </p>
+            </Reveal>
+            <Reveal>
+              <Code label="typescript · @elyrion/agents">{FRAMEWORKS_TS}</Code>
+            </Reveal>
+            <Reveal>
+              <p className="text-[13px] leading-relaxed text-mute">
+                Source and full action list:{" "}
+                <a href={`${REPO}/packages/agents`} target="_blank" rel="noopener noreferrer" className="text-gold underline decoration-gold/30 underline-offset-4 transition-colors duration-500 hover:text-marble">
+                  packages/agents
+                </a>
+                . Installed from the repository for now, like the SDK.
               </p>
             </Reveal>
           </section>

@@ -5,6 +5,9 @@ libs = ["lib"]
 solc_version = "0.8.26"
 optimizer = true
 optimizer_runs = 200
+# ElyrionReputation keeps the ERC-8004 read signatures (7 return arrays), which need the IR pipeline.
+additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
+compilation_restrictions = [{ paths = "src/ElyrionReputation.sol", via_ir = true }]
 remappings = [
   "@openzeppelin/=lib/openzeppelin-contracts/",
   "forge-std/=lib/forge-std/src/",

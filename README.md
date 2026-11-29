@@ -119,14 +119,22 @@ await ely.isWorthy(1, 300);     // never defaulted and score >= 300
 
 Live badges for READMEs: `[![Elyrion score](https://elyrion.app/badge/agent/1.svg)](https://elyrion.app/agent/1)`
 
+**Agent frameworks**: [`@elyrion/agents`](packages/agents) has an elizaOS plugin (read-only credit checks) and Coinbase
+AgentKit actions (credit checks, plus request line, borrow and repay from the agent's own wallet).
+
+**ERC-8004 reputation**: [`ElyrionReputation`](contracts/src/ElyrionReputation.sol) is an ERC-8004 Reputation Registry
+for Elyrion agents. [`ElyrionScoreAttestor`](contracts/src/ElyrionScoreAttestor.sol) can only copy an agent's live
+on-chain score into it. It has no owner, and anyone can trigger it.
+
 ## Repository
 
 | Folder | What it is |
 | --- | --- |
-| [`contracts/`](contracts) | Foundry project: `ElyrionIdentity`, `ElyrionPool`, `ElyScore`, deploy script and tests (unit, scenario and invariant). |
+| [`contracts/`](contracts) | Foundry project: `ElyrionIdentity`, `ElyrionPool`, `ElyScore`, the `$ELYR` stake lane, the ERC-8004 reputation registry and score attestor, deploy script and tests (unit, scenario, invariant and mainnet fork). |
 | [`web/`](web) | Next.js site: landing with the Pledge Gate, register, credit board, agent profiles, docs, lend, admin and the public API. |
 | [`mcp/`](mcp) | `@elyrion/mcp`, the MCP server for agents. |
 | [`packages/sdk/`](packages/sdk) | `@elyrion/sdk`, read an agent's credit from TypeScript. |
+| [`packages/agents/`](packages/agents) | `@elyrion/agents`, the elizaOS plugin and Coinbase AgentKit actions. |
 | [`scripts/`](scripts) | `house-agent.ts`, the house agent runner. |
 | [`docs/LAUNCH.md`](docs/LAUNCH.md) | Step-by-step deploy and launch guide (Windows / PowerShell). |
 

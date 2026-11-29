@@ -43,6 +43,28 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
 
+  packages/agents:
+    dependencies:
+      '@elyrion/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      viem:
+        specifier: 2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@3.25.76)
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
+
   packages/sdk:
     devDependencies:
       '@types/node':

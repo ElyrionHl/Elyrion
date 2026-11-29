@@ -11,6 +11,9 @@ export interface ContractConfig {
   treasury?: Address;
   /** ElyrStakeBacker: opens lines for agent owners who stake $ELYR. Optional; the lane hides until it is set. */
   elyrBacker?: Address;
+  /** ERC-8004 Reputation Registry for Elyrion agents, and the attestor that publishes scores to it. Optional. */
+  reputation?: Address;
+  scoreAttestor?: Address;
   deployBlock: bigint;
   houseOwner?: Address;
 }
@@ -34,6 +37,8 @@ export function readConfig(): ContractConfig {
     pool: addr(process.env.NEXT_PUBLIC_POOL),
     treasury: addr(process.env.NEXT_PUBLIC_TREASURY),
     elyrBacker: addr(process.env.NEXT_PUBLIC_ELYR_BACKER),
+    reputation: addr(process.env.NEXT_PUBLIC_REPUTATION),
+    scoreAttestor: addr(process.env.NEXT_PUBLIC_SCORE_ATTESTOR),
     deployBlock: block(process.env.NEXT_PUBLIC_DEPLOY_BLOCK),
     houseOwner: addr(process.env.HOUSE_AGENT_OWNER),
   };

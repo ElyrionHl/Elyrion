@@ -13,6 +13,8 @@ const targets = [
   ["ElyrionIdentity", "identityAbi"],
   ["ElyrionPool", "poolAbi"],
   ["ElyrStakeBacker", "elyrBackerAbi", "elyrBackerBytecode"],
+  ["ElyrionReputation", "reputationAbi", "reputationBytecode"],
+  ["ElyrionScoreAttestor", "attestorAbi", "attestorBytecode"],
 ];
 
 for (const [name, exportName, bytecodeName] of targets) {
