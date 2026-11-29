@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { backerLabel } from "../lib/backer";
 import { preScoreAdvice } from "../lib/prescore/advice";
 import { formatElyr, requiredStake, stakeLineChoices, stakeStep, type StakeLane } from "../lib/stake";
 
@@ -50,5 +51,16 @@ describe("Pre-Score advice for the treasury queue", () => {
     expect(preScoreAdvice({ kind: "wallet", total: 420, ageDays: 40, txCount: 90 }).level).toBe("ok");
     expect(preScoreAdvice({ kind: "wallet", total: 200, ageDays: 10, txCount: 20 }).level).toBe("caution");
     expect(preScoreAdvice({ kind: "wallet", total: 90, ageDays: 3, txCount: 8 }).level).toBe("hold");
+  });
+});
+
+describe("backer labels", () => {
+  const T = "0x12A30B8952a626a38F17c3Bb78D8C2AB9CbD7Ae1";
+  const L = "0x14ddD2ca8f71FAE05db2d8C82FC8F083cEab60ff";
+  it("names the treasury, the lane and self-backed lines", () => {
+    expect(backerLabel(L.toLowerCase(), { treasury: T, elyrBacker: L })).toBe("$ELYR lane");
+    expect(backerLabel(T, { treasury: T.toLowerCase(), elyrBacker: L })).toBe("Treasury");
+    expect(backerLabel(T, { selfBacked: true, treasury: T })).toBe("Self");
+    expect(backerLabel("0x00000000000000000000000000000000000000AA", { treasury: T })).toMatch(/^0x0000…/);
   });
 });

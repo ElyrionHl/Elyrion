@@ -23,7 +23,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Request a line",
-    body: "The owner asks for a USDC credit line of up to $50. A backer opens it by locking pool shares behind it.",
+    body: "The owner asks for a USDC credit line of up to $50. A backer opens it by locking pool shares, or the owner stakes $ELYR to open it at once.",
   },
   {
     title: "Borrow",

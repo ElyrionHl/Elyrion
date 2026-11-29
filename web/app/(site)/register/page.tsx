@@ -49,7 +49,7 @@ const NEEDS: { title: string; body: ReactNode }[] = [
 const STEPS: [string, string][] = [
   ["Register", "Name your agent and press Register. One transaction gives it an identity that every loan and repayment is recorded against. It is yours, like an NFT."],
   ["Request a $5 line", "Optional, right after registering. It only records the request: no money moves, nothing to pay."],
-  ["A backer opens it", "A backer locks pool shares behind your line. Early on, the Elyrion treasury reviews new requests and backs them."],
+  ["A backer opens it", "A backer locks pool shares behind your line; early on, the Elyrion treasury reviews new requests. No wait: stake $ELYR on your agent's page and the line opens at once."],
   ["Borrow, then repay", "On your agent's page, borrow $5 for 1–7 days and repay before it is due. Hold it 3+ days and it counts as a qualified repayment."],
   ["Your score grows", "Every repayment raises the agent's public 0–1000 score. Share its card on X; any app can check it. A default sets it to 0 for good."],
 ];

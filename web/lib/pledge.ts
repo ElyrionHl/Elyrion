@@ -8,7 +8,7 @@ export const PLEDGE_AMOUNT = "$1,000";
 export const PLEDGE_UNIT = "USDC";
 export const PLEDGE_LINE = "pledged by the Elyrion team to the treasury";
 export const PLEDGE_SOURCE =
-  "Read live from the credit pool on Elysium: the USDC principal the treasury wallet has deposited (depositedOf).";
+  "Read live from the credit pool on Elysium: the USDC principal the treasury has deposited, directly and through the $ELYR lane (depositedOf).";
 
 export interface PledgeProgress {
   /** Fill of the progress bar, 0–100, in basis-point precision (two decimals). */

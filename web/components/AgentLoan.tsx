@@ -9,7 +9,8 @@ import { useElysiumWallet } from "@/components/ConnectButton";
 import { ErrorNote, Note, TxLink } from "@/components/TxUi";
 import { elysium, explorerAddressUrl } from "@/lib/chain";
 import { poolAbi } from "@/lib/contracts";
-import { formatUsdc, formatUsdcExact, shortAddr } from "@/lib/format";
+import { backerLabel } from "@/lib/backer";
+import { formatUsdc, formatUsdcExact } from "@/lib/format";
 import { parseUsdInput } from "@/lib/lend";
 import {
   borrowBlocker,
@@ -49,7 +50,19 @@ const INPUT =
  * line from their own wallet (amount up to the line, 1–7 days, fee fixed at borrow time); anyone can repay an open
  * loan (an approval for exactly principal + fee, then repay). Nothing here can open a line: a backer does that.
  */
-export function AgentLoanPanel({ agentId, owner, pool }: { agentId: number; owner: Address; pool?: Address }) {
+export function AgentLoanPanel({
+  agentId,
+  owner,
+  pool,
+  treasury,
+  elyrBacker,
+}: {
+  agentId: number;
+  owner: Address;
+  pool?: Address;
+  treasury?: Address;
+  elyrBacker?: Address;
+}) {
   const uid = useId();
   const config = useConfig();
   const client = usePublicClient({ chainId: elysium.id }) as PublicClient | undefined;
@@ -215,7 +228,7 @@ export function AgentLoanPanel({ agentId, owner, pool }: { agentId: number; owne
                 <dd className="num mt-2 truncate text-[14px]">
                   {st.line ? (
                     <a href={explorerAddressUrl(st.line.backer)} target="_blank" rel="noopener noreferrer" className="text-gold hover:text-marble">
-                      {shortAddr(st.line.backer)} ↗
+                      {backerLabel(st.line.backer, { selfBacked: st.line.backer.toLowerCase() === owner.toLowerCase(), treasury, elyrBacker })} ↗
                     </a>
                   ) : (
                     "—"
@@ -238,7 +251,7 @@ export function AgentLoanPanel({ agentId, owner, pool }: { agentId: number; owne
                       : st.line
                         ? "Ready to borrow"
                         : st.pending > 0n
-                          ? `Requested ${formatUsdc(st.pending)}, waiting for a backer`
+                          ? `Requested ${formatUsdc(st.pending)}: waiting for a backer, or stake $ELYR below`
                           : "No line"}
                 </dd>
               </div>

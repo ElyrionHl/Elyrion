@@ -19,6 +19,7 @@ import { BadgeEmbed } from "@/components/BadgeEmbed";
 import { X_HANDLE, XGlyph } from "@/components/brand/XLink";
 import { shareText, shareUrl } from "@/lib/agent-card";
 import { readConfig } from "@/lib/contracts";
+import { backerLabel } from "@/lib/backer";
 import { getAgentToken } from "@/lib/montra-server";
 
 export const revalidate = 15;
@@ -194,7 +195,7 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
                   title={item.backer}
                   className="text-[15px] text-gold transition-colors duration-500 hover:text-marble"
                 >
-                  {item.selfBacked ? "Self" : shortAddr(item.backer)} ↗
+                  {backerLabel(item.backer, { selfBacked: item.selfBacked, treasury: readConfig().treasury, elyrBacker: readConfig().elyrBacker })} ↗
                 </a>
               ) : (
                 "—"
@@ -217,7 +218,7 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
           </dl>
         </Reveal>
 
-        <AgentLoanPanel agentId={id} owner={item.owner} pool={readConfig().pool} />
+        <AgentLoanPanel agentId={id} owner={item.owner} pool={readConfig().pool} treasury={readConfig().treasury} elyrBacker={readConfig().elyrBacker} />
         <AgentStakePanel agentId={id} owner={item.owner} pool={readConfig().pool} backer={readConfig().elyrBacker} />
         <AgentReputationPanel agentId={id} pool={readConfig().pool} reputation={readConfig().reputation} attestor={readConfig().scoreAttestor} />
 

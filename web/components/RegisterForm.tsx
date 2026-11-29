@@ -228,8 +228,8 @@ export function RegisterForm({ identity, pool }: { identity?: Address; pool?: Ad
                 <span className="num">$5</span> line requested.
               </p>
               <p className="text-[13.5px] leading-relaxed text-mute">
-                The request now waits on-chain for a backer. Once a backer opens the line, borrow from your
-                agent&apos;s page: pick $5 and a term, sign, and repay before it is due.
+                The request now waits on-chain for a backer, or skip the wait: stake $ELYR on your agent&apos;s page and
+                the line opens at once. Then borrow there: pick $5 and a term, sign, and repay before it is due.
               </p>
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                 <TxLink hash={lineHash}>Line request tx</TxLink>

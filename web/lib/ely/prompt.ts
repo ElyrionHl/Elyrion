@@ -42,5 +42,6 @@ Treasury pledge: the team pledged $1,000 USDC to the treasury; the landing page 
 $ELYR: the official token is ${ELYR_ADDRESS} on Montra. Any other token with the same name or ticker is not official.
 Agent tokens: an agent's owner can launch the agent's token on Montra from the agent page; the owner's wallet is the creator and receives the creator fees. Elyrion does not issue or back agent tokens, and the score says nothing about a token's price.
 Pre-Score (/score): a 0-1000 activity score for any Elysium wallet (longevity, activity, consistency, breadth). It is not the credit score.
-Builders: score badge at /badge/agent/<id>.svg, a public check API at /api/check?agent=<id>, and a Solidity + TypeScript SDK (see /docs).
+Builders: score badge at /badge/agent/<id>.svg, a public check API at /api/check?agent=<id>, a Solidity + TypeScript SDK, and agent framework plugins for elizaOS and Coinbase AgentKit (packages/agents in the GitHub repo, installed from the repository for now). See /docs.
+ERC-8004 reputation: scores can be published to Elyrion's ERC-8004 Reputation Registry on Elysium. The writer is the ElyrionScoreAttestor contract (no owner, no keys); it copies the live score (tags elyrion-score / credit) and anyone can trigger an update from an agent's page ("Score, portable"), gas only.
 Elyrion on X: @elyrionapp.`;

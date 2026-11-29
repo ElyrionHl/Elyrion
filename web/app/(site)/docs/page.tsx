@@ -125,13 +125,16 @@ function Code({ children, label }: { children: string; label?: string }) {
 const P = "text-[14.5px] leading-relaxed text-marble/75";
 
 export default function DocsPage() {
-  const { identity, pool, treasury, deployBlock } = readConfig();
+  const { identity, pool, treasury, elyrBacker, reputation, scoreAttestor, deployBlock } = readConfig();
   const sourceUrl = /^https:\/\//.test(process.env.NEXT_PUBLIC_SOURCE_URL ?? "") ? process.env.NEXT_PUBLIC_SOURCE_URL : undefined;
   const ADDRESSES: [string, string | undefined, string][] = [
     ["Identity registry", identity, "ElyrionIdentity · ERC-8004-compatible agent NFTs"],
     ["Credit pool", pool, "ElyrionPool · deposits, lines, loans, scores"],
     ["Treasury wallet", treasury, "Holds the team pledge as pool shares"],
     ["$ELYR token", ELYR_ADDRESS, "Elyrion (ELYR) · the official token, on Montra"],
+    ["$ELYR lane", elyrBacker, "ElyrStakeBacker · stake $ELYR, the line opens at once"],
+    ["Reputation registry", reputation, "ElyrionReputation · ERC-8004 reputation for Elyrion agents"],
+    ["Score attestor", scoreAttestor, "ElyrionScoreAttestor · copies live scores into the registry"],
   ];
 
   const mcpConfig = JSON.stringify(buildMcpConfig({ identity, pool, deployBlock }), null, 2);
