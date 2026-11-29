@@ -80,6 +80,15 @@ export function ElyrFlow({
           href="#pledge"
         />
       </ol>
+      {fees?.earned != null ? (
+        <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-[12px] border border-line px-4 py-3">
+          <span className="stat-key">Creator fees since launch</span>
+          <span className="num text-[13px] text-marble">
+            {hypeText(fees.earned)}
+            {usd !== null ? <span className="text-mute"> {hypeUsdText(fees.earned, usd)}</span> : null}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { formatEther } from "viem";
 export interface ElyrFees {
   /** Creator fees waiting in the pool for the current recipient to claim. */
   waiting: bigint;
+  /** All creator fees the pool has paid since launch, claimed or not, whoever was paid; null when unknown. */
+  earned: bigint | null;
   /** Who the creator side is paid to now (lowercase), or null. */
   recipient: string | null;
   /** Dollars per HYPE, or null when Montra has no price. */
@@ -23,8 +25,11 @@ export function parseElyrFees(raw: unknown): ElyrFees | null {
   if (typeof pick !== "string") return null;
   const q = (o.quote ?? {}) as Record<string, unknown>;
   const usd = typeof q.usd === "number" && Number.isFinite(q.usd) && q.usd > 0 ? q.usd : null;
+  const stats = (o.stats ?? {}) as Record<string, unknown>;
+  const earned = typeof stats.creatorFees === "string" && DIGITS.test(stats.creatorFees) ? BigInt(stats.creatorFees) : null;
   return {
     waiting: BigInt(pick),
+    earned,
     recipient: typeof o.recipient === "string" && ADDR.test(o.recipient) ? o.recipient.toLowerCase() : null,
     hypeUsd: q.symbol === "HYPE" ? usd : null,
   };
