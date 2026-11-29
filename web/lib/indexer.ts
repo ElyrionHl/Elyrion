@@ -70,12 +70,12 @@ export interface Stats extends Freshness {
   /** True when the pledge/outstanding read below succeeded (independent of the log scan). */
   pledgeOk: boolean;
   outstanding: bigint;
-  /** pool.depositedOf(pool.treasury()): net USDC principal the treasury deposited. */
+  /** Net USDC principal the treasury deposited: pool.depositedOf(treasury), plus the $ELYR lane's when it is set. */
   treasuryDeposited: bigint;
 }
 
 export interface Pledge extends Freshness {
-  /** pool.depositedOf(pool.treasury()), USDC 6 decimals. */
+  /** pool.depositedOf(treasury) plus the $ELYR lane's depositedOf, USDC 6 decimals. */
   deposited: bigint;
   outstanding: bigint;
 }
@@ -127,7 +127,7 @@ export interface Ledger extends Freshness {
   /** Chain head at the last scan; null without a snapshot. */
   head: bigint | null;
   pledgeOk: boolean;
-  /** pool.depositedOf(pool.treasury()). */
+  /** Treasury deposits, $ELYR lane included (see Pledge.deposited). */
   treasuryDeposited: bigint;
 }
 
@@ -452,11 +452,14 @@ export function createIndexer(cfg: ContractConfig, client: PublicClient, opts: I
     if (!treasury) {
       treasury = (await client.readContract({ address: pool, abi: poolAbi, functionName: "treasury" })) as Address;
     }
-    const [deposited, outstanding] = (await Promise.all([
+    const backer = cfg.elyrBacker;
+    const [deposited, outstanding, viaLane] = (await Promise.all([
       client.readContract({ address: pool, abi: poolAbi, functionName: "depositedOf", args: [treasury] }),
       client.readContract({ address: pool, abi: poolAbi, functionName: "outstandingPrincipal" }),
-    ])) as [bigint, bigint];
-    pledge = { at: now(), deposited, outstanding };
+      // Treasury USDC deposited through the $ELYR lane counts toward the pledge too.
+      backer ? client.readContract({ address: pool, abi: poolAbi, functionName: "depositedOf", args: [backer] }) : 0n,
+    ])) as [bigint, bigint, bigint];
+    pledge = { at: now(), deposited: deposited + viaLane, outstanding };
   }
 
   async function readPledge(): Promise<Pledge> {

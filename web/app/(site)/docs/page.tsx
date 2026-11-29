@@ -422,6 +422,15 @@ export default function DocsPage() {
               </p>
             </Reveal>
             <Reveal>
+              <p className={P}>
+                The $ELYR lane is a backer contract (ElyrStakeBacker) holding treasury USDC as pool shares. An agent&apos;s
+                owner requests a line, then stakes $ELYR at the lane&apos;s rate, and the line opens in the same
+                transaction, with no wait for review. Repaid, the full stake comes back once the line closes. Defaulted, the
+                lane&apos;s shares cover the pool and the stake goes to the treasury. The treasury can change the rate and
+                max line for new stakes, but it can never move a stake.
+              </p>
+            </Reveal>
+            <Reveal>
               <p className="flex items-start gap-3 rounded-[14px] border border-gold/30 bg-obsidian p-4 text-[14px] leading-relaxed text-marble/90">
                 <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-gold" />
                 <span>{BACKER_NOTE}</span>

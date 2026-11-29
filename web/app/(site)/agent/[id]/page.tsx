@@ -13,6 +13,7 @@ import { getAgent, getAgentLoans, type AgentLoan } from "@/lib/indexer";
 import { utcTime } from "@/lib/live-events";
 import { AgentTokenPanel } from "@/components/AgentToken";
 import { AgentLoanPanel } from "@/components/AgentLoan";
+import { AgentStakePanel } from "@/components/AgentStake";
 import { BadgeEmbed } from "@/components/BadgeEmbed";
 import { X_HANDLE, XGlyph } from "@/components/brand/XLink";
 import { shareText, shareUrl } from "@/lib/agent-card";
@@ -216,6 +217,7 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
         </Reveal>
 
         <AgentLoanPanel agentId={id} owner={item.owner} pool={readConfig().pool} />
+        <AgentStakePanel agentId={id} owner={item.owner} pool={readConfig().pool} backer={readConfig().elyrBacker} />
 
         <AgentTokenPanel
           agentId={id}

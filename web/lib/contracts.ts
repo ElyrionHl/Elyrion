@@ -9,6 +9,8 @@ export interface ContractConfig {
   pool?: Address;
   /** Treasury wallet (the backer whose pool shares back the pledge). Optional; display only. */
   treasury?: Address;
+  /** ElyrStakeBacker: opens lines for agent owners who stake $ELYR. Optional; the lane hides until it is set. */
+  elyrBacker?: Address;
   deployBlock: bigint;
   houseOwner?: Address;
 }
@@ -31,6 +33,7 @@ export function readConfig(): ContractConfig {
     identity: addr(process.env.NEXT_PUBLIC_IDENTITY),
     pool: addr(process.env.NEXT_PUBLIC_POOL),
     treasury: addr(process.env.NEXT_PUBLIC_TREASURY),
+    elyrBacker: addr(process.env.NEXT_PUBLIC_ELYR_BACKER),
     deployBlock: block(process.env.NEXT_PUBLIC_DEPLOY_BLOCK),
     houseOwner: addr(process.env.HOUSE_AGENT_OWNER),
   };

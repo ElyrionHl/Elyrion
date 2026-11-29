@@ -7,6 +7,8 @@ import type { Address, Hash, PublicClient } from "viem";
 import { useConfig, usePublicClient, useWriteContract } from "wagmi";
 import { waitForTransactionReceipt } from "wagmi/actions";
 import { useElysiumWallet } from "@/components/ConnectButton";
+import { PreScoreHint } from "@/components/PreScoreHint";
+import { StakeLaneAdmin } from "@/components/StakeLaneAdmin";
 import { ErrorNote, Note, StatCell, TxLink } from "@/components/TxUi";
 import { poolAbi } from "@/lib/abi/ElyrionPool";
 import {
@@ -49,11 +51,13 @@ export function AdminPanel({
   identity,
   pool,
   treasury,
+  elyrBacker,
   deployBlock,
 }: {
   identity?: Address;
   pool?: Address;
   treasury?: Address;
+  elyrBacker?: Address;
   deployBlock: string;
 }) {
   const config = useConfig();
@@ -262,6 +266,7 @@ export function AdminPanel({
                                 </span>
                               ))}
                         </p>
+                        <PreScoreHint owner={p.owner} />
                         {short ? <p className="mt-1.5 text-[12px] text-gold">Not enough unlocked treasury shares.</p> : null}
                         {amount === null ? (
                           <p className="mt-1.5 text-[12px] text-gold">
@@ -352,6 +357,8 @@ export function AdminPanel({
               </ul>
             )}
           </section>
+
+          <StakeLaneAdmin pool={pool!} backer={elyrBacker} treasury={treasury!} deployBlock={BigInt(deployBlock)} />
         </>
       )}
     </div>
