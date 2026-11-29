@@ -33,6 +33,17 @@ export function Footer({ addresses = [], children, className }: FooterProps) {
           </Link>
           <RiskNote />
           <XFollowLink />
+          <nav aria-label="More" className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-[11px] tracking-[0.16em] text-mute uppercase">
+            <Link href="/docs" className="transition-colors duration-500 hover:text-gold">
+              Docs
+            </Link>
+            <Link href="/changelog" className="transition-colors duration-500 hover:text-gold">
+              Changelog &amp; roadmap
+            </Link>
+            <a href="https://github.com/ElyrionHl/Elyrion" target="_blank" rel="noopener noreferrer" className="transition-colors duration-500 hover:text-gold">
+              GitHub ↗
+            </a>
+          </nav>
         </div>
 
         {addresses.length > 0 ? (

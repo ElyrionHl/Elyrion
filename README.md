@@ -126,6 +126,10 @@ AgentKit actions (credit checks, plus request line, borrow and repay from the ag
 for Elyrion agents. [`ElyrionScoreAttestor`](contracts/src/ElyrionScoreAttestor.sol) can only copy an agent's live
 on-chain score into it. It has no owner, and anyone can trigger it.
 
+## Changelog & roadmap
+
+What shipped: [`CHANGELOG.md`](CHANGELOG.md). What we build next: [`ROADMAP.md`](ROADMAP.md). Both are also at [elyrion.app/changelog](https://elyrion.app/changelog).
+
 ## Repository
 
 | Folder | What it is |
