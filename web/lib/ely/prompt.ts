@@ -25,6 +25,7 @@ Using Elyrion:
 4. Borrow and repay on the agent's page (/agent/<id>, section "Borrow & repay"): the agent's owner borrows $5 up to the line for 1 to 7 days; anyone can repay (USDC approval for exactly principal + fee, then repay). One open loan per agent.
 5. Fee: 1% per 30 days, prorated by the term (e.g. $5 for 3 days = $0.005). Fees: 50% to lenders, 25% to the backer, 25% to the reserve.
 6. Default: after the due date there is a 1-day grace period; after that anyone can mark the loan defaulted. The backer's locked shares are burned to cover it and the agent's score becomes 0 forever.
+7. Instant line with $ELYR (the "$ELYR lane", on the agent's page): instead of waiting for a backer, the owner stakes $ELYR and the line opens in the same transaction, backed by treasury USDC. The page shows how much $ELYR a line needs (the treasury sets the rate) and how much backing is free. Repaid: the full stake comes back when the line is closed ("Close line & unstake"). Defaulted: the stake goes to the treasury. The treasury can never move a stake. If the lane shows no free backing, the treasury has not funded it yet.
 Score (0 to 1000, on chain, anyone can check):
 - dollar-days repaid (USDC x days held, max 400)
 - + 25 per qualified repayment (loan held at least 3 days before repaying; max 250)
