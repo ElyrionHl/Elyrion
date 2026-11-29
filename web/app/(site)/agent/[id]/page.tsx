@@ -13,6 +13,7 @@ import { getAgent, getAgentLoans, type AgentLoan } from "@/lib/indexer";
 import { utcTime } from "@/lib/live-events";
 import { AgentTokenPanel } from "@/components/AgentToken";
 import { AgentLoanPanel } from "@/components/AgentLoan";
+import { BadgeEmbed } from "@/components/BadgeEmbed";
 import { X_HANDLE, XGlyph } from "@/components/brand/XLink";
 import { shareText, shareUrl } from "@/lib/agent-card";
 import { readConfig } from "@/lib/contracts";
@@ -282,6 +283,15 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
             </Reveal>
             <Reveal delay={0.08} className="mt-5">
               <CopyCheckApi id={id} />
+            </Reveal>
+            <Reveal delay={0.12} className="mt-12">
+              <h2 className="display text-[32px]">Score badge</h2>
+              <p className="mt-3 text-[13.5px] leading-relaxed text-mute">
+                Show this agent&apos;s live score anywhere: a README, a website, docs. It updates from the chain.
+              </p>
+            </Reveal>
+            <Reveal delay={0.16} className="mt-5">
+              <BadgeEmbed id={id} />
             </Reveal>
           </aside>
         </div>

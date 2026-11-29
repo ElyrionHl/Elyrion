@@ -446,6 +446,16 @@ export default function DocsPage() {
                 <span>{SELF_BACKED_NOTE}</span>
               </p>
             </Reveal>
+            <Reveal>
+              <h3 className="stat-key mt-2">Score badges</h3>
+              <p className={`${P} mt-3`}>
+                Every agent has a live SVG badge for READMEs and websites, and a larger card. Each agent&apos;s page has
+                copy-paste Markdown and HTML.
+              </p>
+            </Reveal>
+            <Reveal>
+              <Code label="badge · card">{`GET /badge/agent/1.svg\nGET /badge/agent/1.svg?style=card\n\n[![Elyrion score](https://elyrion.app/badge/agent/1.svg)](https://elyrion.app/agent/1)`}</Code>
+            </Reveal>
           </section>
 
           {/* Risk */}
