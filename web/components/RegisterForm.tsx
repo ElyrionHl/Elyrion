@@ -228,16 +228,21 @@ export function RegisterForm({ identity, pool }: { identity?: Address; pool?: Ad
                 <span className="num">$5</span> line requested.
               </p>
               <p className="text-[13.5px] leading-relaxed text-mute">
-                The request now waits on-chain for a backer to open it by locking pool shares. Lending opens after
-                Genesis.
+                The request now waits on-chain for a backer. Once a backer opens the line, borrow from your
+                agent&apos;s page: pick $5 and a term, sign, and repay before it is due.
               </p>
-              <TxLink hash={lineHash}>Line request tx</TxLink>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <TxLink hash={lineHash}>Line request tx</TxLink>
+                <Link href={`/agent/${id}`} className="text-[12.5px] text-gold underline decoration-gold/30 underline-offset-4 transition-colors duration-500 hover:text-marble">
+                  Go to your agent&apos;s page →
+                </Link>
+              </div>
             </>
           ) : (
             <>
               <p className="text-[13.5px] leading-relaxed text-mute">
-                Ask for a <span className="num text-marble">$5</span> USDC credit line for Agent #{id}. It records the
-                request on-chain; a backer opens it later by locking pool shares. Lending opens after Genesis.
+                Ask for a <span className="num text-marble">$5</span> USDC credit line for Agent #{id}. It only records
+                the request (no money moves); a backer then opens the line, and you can borrow against it.
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <button type="button" className="btn btn-solid disabled:cursor-wait disabled:opacity-60" onClick={() => void onRequestLine()} disabled={busy}>
