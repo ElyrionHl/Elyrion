@@ -9,6 +9,7 @@ import { explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
 import { getLedger, getPledge, getStats } from "@/lib/indexer";
 import { LiveLedger, type LedgerInitial } from "@/components/brand/LiveLedger";
+import { ElyrContract } from "@/components/ElyrContract";
 
 /** Re-render at most every 15 s (the indexer caches chain reads for the same TTL). */
 export const revalidate = 15;
@@ -274,6 +275,9 @@ export default async function Home() {
                   </li>
                 ))}
               </ol>
+            </Reveal>
+            <Reveal delay={0.28}>
+              <ElyrContract />
             </Reveal>
           </div>
         </div>

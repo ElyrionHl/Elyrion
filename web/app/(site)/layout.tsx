@@ -7,6 +7,7 @@ import { CleanHash } from "@/components/brand/CleanHash";
 import { SiteLedger } from "@/components/brand/LiveLedger";
 import { explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
+import { ELYR_ADDRESS } from "@/lib/elyr";
 
 /** Explorer link for the treasury wallet (the pool when unset), for the Live Ledger's treasury line. */
 function treasuryHref(): string | undefined {
@@ -22,6 +23,7 @@ function footerAddresses(): FooterAddress[] {
     ["Identity registry", identity],
     ["Credit pool", pool],
     ["Treasury wallet", treasury],
+    ["$ELYR token", ELYR_ADDRESS],
   ];
   return rows
     .filter((r): r is [string, string] => !!r[1])

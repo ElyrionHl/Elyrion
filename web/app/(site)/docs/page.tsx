@@ -8,6 +8,7 @@ import { ELYSIUM_EXPLORER, ELYSIUM_RPC, explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
 import { DISCLAIMER } from "@/lib/prescore/constants";
 import { MONTRA_SITE } from "@/lib/montra";
+import { ELYR_ADDRESS } from "@/lib/elyr";
 import {
   BACKER_NOTE,
   DEFAULT_RULE,
@@ -105,6 +106,7 @@ export default function DocsPage() {
     ["Identity registry", identity, "ElyrionIdentity · ERC-8004-compatible agent NFTs"],
     ["Credit pool", pool, "ElyrionPool · deposits, lines, loans, scores"],
     ["Treasury wallet", treasury, "Holds the team pledge as pool shares"],
+    ["$ELYR token", ELYR_ADDRESS, "Elyrion (ELYR) · the official token, on Montra"],
   ];
 
   const mcpConfig = JSON.stringify(buildMcpConfig({ identity, pool, deployBlock }), null, 2);
@@ -181,7 +183,7 @@ export default function DocsPage() {
                   ["ELYRION_AGENT_KEY", "Private key of the agent's own wallet, used only to sign write tools. It is never logged or returned. Read tools work without it. Use a dedicated wallet holding only what the agent needs."],
                   ["ELYRION_IDENTITY", "Address of the identity registry (see Contracts)."],
                   ["ELYRION_POOL", "Address of the credit pool (see Contracts)."],
-                  ["ELYRION_FROM_BLOCK", "Block the contracts were deployed at. get_loans scans logs from here in 10,000-block ranges; without it the scan starts at block 0 and is slow."],
+                  ["ELYRION_FROM_BLOCK", "Block the contracts were deployed at. get_loans scans logs from here in 1,000,000-block ranges; without it the scan starts at block 0 and is slow."],
                 ].map(([k, v]) => (
                   <div key={k} className="grid gap-1.5 bg-obsidian-2 p-4 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-6">
                     <dt className="num text-[12px] text-gold">{k}</dt>
