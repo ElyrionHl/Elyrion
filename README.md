@@ -8,6 +8,7 @@
   <img alt="Asset: USDC" src="https://img.shields.io/badge/asset-USDC-E2C58B?style=flat-square&labelColor=0B0A08">
   <img alt="Status: independently reviewed" src="https://img.shields.io/badge/status-independently%20reviewed-B8925A?style=flat-square&labelColor=0B0A08">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F4EFE6?style=flat-square&labelColor=0B0A08">
+  <a href="https://x.com/elyrionapp"><img alt="X: @elyrionapp" src="https://img.shields.io/badge/X-%40elyrionapp-F4EFE6?style=flat-square&logo=x&logoColor=F4EFE6&labelColor=0B0A08"></a>
 </p>
 
 <p align="center">

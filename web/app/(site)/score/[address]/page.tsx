@@ -1,3 +1,4 @@
+import { X_HANDLE } from "@/components/brand/XLink";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -51,7 +52,7 @@ export async function generateMetadata({ params }: PageProps<"/score/[address]">
     ...(site ? { metadataBase: new URL(site) } : {}),
     alternates: { canonical: `/score/${address}` },
     openGraph: { title: `${title} · Elyrion`, description, url: `/score/${address}`, siteName: "Elyrion", type: "website" },
-    twitter: { card: "summary_large_image", title: `${title} · Elyrion`, description },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Elyrion`, description },
   };
 }
 

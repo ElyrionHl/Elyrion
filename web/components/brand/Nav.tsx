@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { GateLogo } from "./GateLogo";
 import { NavLinks, type NavLink } from "./NavLinks";
+import { XIconLink } from "./XLink";
 
 export const NAV_LINKS: NavLink[] = [
   { href: "/board", label: "Board" },
@@ -48,7 +49,10 @@ export function Nav({ action, links = NAV_LINKS, overlay = false, className }: N
           <NavLinks links={links} />
         </div>
 
-        {action ? <div className="flex items-center">{action}</div> : null}
+        <div className="flex items-center gap-2.5">
+          <XIconLink />
+          {action}
+        </div>
       </nav>
     </header>
   );

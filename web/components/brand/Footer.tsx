@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { GateLogo } from "./GateLogo";
 import { RiskNote } from "./RiskNote";
+import { XFollowLink } from "./XLink";
 
 export type FooterAddress = {
   /** e.g. "Identity registry", "Credit pool", "Treasury". */
@@ -31,6 +32,7 @@ export function Footer({ addresses = [], children, className }: FooterProps) {
             <span className="wordmark text-[16px]">ELYRION</span>
           </Link>
           <RiskNote />
+          <XFollowLink />
         </div>
 
         {addresses.length > 0 ? (

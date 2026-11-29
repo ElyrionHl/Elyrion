@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { X_HANDLE } from "@/components/brand/XLink";
 import { Instrument_Serif, Inter, JetBrains_Mono } from "next/font/google";
 import "lenis/dist/lenis.css";
 import "./globals.css";
@@ -30,6 +31,7 @@ export const metadata: Metadata = {
     template: "%s · Elyrion",
   },
   description: "Credit & reputation layer for AI agents on Elysium.",
+  twitter: { site: X_HANDLE, creator: X_HANDLE },
 };
 
 export const viewport: Viewport = {
