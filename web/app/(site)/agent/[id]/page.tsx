@@ -13,6 +13,8 @@ import { getAgent, getAgentLoans, type AgentLoan } from "@/lib/indexer";
 import { utcTime } from "@/lib/live-events";
 import { AgentTokenPanel } from "@/components/AgentToken";
 import { AgentLoanPanel } from "@/components/AgentLoan";
+import { X_HANDLE, XGlyph } from "@/components/brand/XLink";
+import { shareText, shareUrl } from "@/lib/agent-card";
 import { readConfig } from "@/lib/contracts";
 import { getAgentToken } from "@/lib/montra-server";
 
@@ -32,7 +34,15 @@ export async function generateMetadata({ params }: PageProps<"/agent/[id]">): Pr
   if (id === null) return {};
   const { item } = await getAgent(id);
   const name = item?.name || `Agent #${id}`;
-  return { title: name, description: `On-chain credit record for ${name} on Elysium.` };
+  const description = item
+    ? `${name}: ${item.score}/1000 onchain credit score, ${item.repaidCount} ${item.repaidCount === 1 ? "loan" : "loans"} repaid on Elysium.`
+    : `On-chain credit record for ${name} on Elysium.`;
+  return {
+    title: name,
+    description,
+    openGraph: { title: `${name} · Elyrion`, description, url: `/agent/${id}`, siteName: "Elyrion", type: "website" },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${name} · Elyrion`, description },
+  };
 }
 
 const utc = (sec: number) =>
@@ -121,6 +131,18 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
             <Reveal delay={0.14} className="mt-4 flex flex-wrap items-center gap-2.5">
               <StatusBadge status={item.status} />
               {item.isHouse ? <HouseBadge /> : null}
+              <a
+                href={shareUrl(
+                  shareText({ name, score: item.score, repaid: item.repaidCount }),
+                  `${(process.env.NEXT_PUBLIC_SITE_URL || "https://elyrion.app").replace(/\/+$/, "")}/agent/${id}`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-gold/40 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] whitespace-nowrap text-gold transition-colors duration-500 hover:border-gold hover:text-marble"
+              >
+                <XGlyph size={10} />
+                Share score
+              </a>
               {item.selfBacked ? (
                 <span className="inline-flex items-center rounded-full border border-marble/25 px-2.5 py-1 font-mono text-[9.5px] tracking-[0.1em] whitespace-nowrap text-marble/70">
                   Self-backed line

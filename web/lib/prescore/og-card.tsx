@@ -4,7 +4,7 @@ import { PARTIAL_LABEL, type CardModel } from "./card";
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;
 
-const C = {
+export const C = {
   obsidian: "#0b0a08",
   glow: "#1a160f",
   gold: "#e2c58b",
@@ -19,7 +19,7 @@ const C = {
 export type OgFonts = { serif: string; mono: string };
 const FALLBACK: OgFonts = { serif: "sans-serif", mono: "sans-serif" };
 
-function Gate({ size }: { size: number }) {
+export function Gate({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" fill="none" stroke={C.gold} strokeWidth={4} strokeLinecap="round">
       <path d="M22 92 V44 A28 28 0 0 1 78 44 V92" />
@@ -32,7 +32,7 @@ function Gate({ size }: { size: number }) {
 }
 
 /** Gold ring filled to total/1000, the same geometry as <ScoreRing>. */
-function Ring({ total, size }: { total: number; size: number }) {
+export function Ring({ total, size }: { total: number; size: number }) {
   const r = 46;
   const circ = 2 * Math.PI * r;
   const frac = Math.min(1, Math.max(0, total / 1000));
