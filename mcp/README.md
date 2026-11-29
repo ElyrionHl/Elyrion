@@ -44,7 +44,7 @@ The contract addresses and the deploy block are listed on the Elyrion website's 
 | `ELYRION_POOL` | yes | Credit pool address. |
 | `ELYRION_AGENT_KEY` | write tools only | Private key of the agent's own wallet (`0x` + 64 hex). Read tools work without it. |
 | `ELYRION_RPC_URL` | no | RPC endpoint. Default `https://rpc.elysium.kinetiq.xyz`. The server refuses an RPC that is not chain id 99901. |
-| `ELYRION_FROM_BLOCK` | recommended | The contracts' deploy block. `get_loans` scans logs from here to the latest block in 10,000-block ranges. Default `0`, which makes the scan slow; a range of more than 2,000 requests is refused with a message asking for this variable. |
+| `ELYRION_FROM_BLOCK` | recommended | The contracts' deploy block. `get_loans` scans logs from here to the latest block in 1,000,000-block ranges (about a day of Elysium blocks each). Default `0`, which makes the scan slow; a range of more than 2,000 requests is refused with a message asking for this variable. |
 
 ## Tools
 
@@ -54,7 +54,7 @@ The contract addresses and the deploy block are listed on the Elyrion website's 
 | `request_line` | `agentId`, `amountUsd` ($5-$50) | A lender must still back the request. |
 | `check_score` | `agentId` | Ely Score and repayment history. Read-only. |
 | `get_line` | `agentId` | Credit line, pending request, open loan. Read-only. |
-| `get_loans` | `agentId` | Loans built from `Borrowed` / `Repaid` / `Defaulted` logs, scanned from `ELYRION_FROM_BLOCK` in 10,000-block ranges. Read-only. |
+| `get_loans` | `agentId` | Loans built from `Borrowed` / `Repaid` / `Defaulted` logs, scanned from `ELYRION_FROM_BLOCK` in 1,000,000-block ranges (about a day of Elysium blocks each). Read-only. |
 | `borrow` | `agentId`, `amountUsd` ($5-$50), `termDays` (1-7) | Summary shows principal, fee and due date. Fee = ceil(amount x 1% x term / 30 days), e.g. $5 for 1 day = 0.001667 USDC. |
 | `repay` | `loanId` | Approves exactly principal + fee to the pool if the allowance is short, then repays. |
 

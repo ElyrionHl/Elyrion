@@ -1,9 +1,9 @@
 import type { Address, Hash, PublicClient } from "viem";
 
-/** Block range per getLogs call (public RPCs cap the range). */
-export const CHUNK = 10_000n;
-/** getLogs calls in flight at once (the batch transport sends them as one JSON-RPC batch). */
-export const CONCURRENCY = 8;
+/** Block range per getLogs call: about a day of Elysium blocks (~10 a second). The public RPC serves ranges this wide; what it refuses (as rate-limited) is a JSON-RPC batch of 8 getLogs, while 4 is served. */
+export const CHUNK = 1_000_000n;
+/** getLogs ranges in flight at once per contract (two contracts are scanned together: at most 4 calls per batch). */
+export const CONCURRENCY = 2;
 
 /** A decoded event log, as returned by viem's getLogs with `events`. */
 export interface Ev {

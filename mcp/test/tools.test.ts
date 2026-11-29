@@ -242,22 +242,22 @@ describe("read tools", () => {
 });
 
 describe("get_loans chunking", () => {
-  it("scans ELYRION_FROM_BLOCK..latest in 10,000-block ranges and merges them", async () => {
+  it("scans ELYRION_FROM_BLOCK..latest in 1,000,000-block ranges and merges them", async () => {
     const b = (id: bigint, block: bigint) => ({
       args: { loanId: id, agentId: 1n, borrower: OWNER, amount: 5_000_000n, fee: 1_667n, dueAt: 100n },
       blockNumber: block,
     });
-    const all = [b(1n, 1_000n), b(2n, 15_000n), b(3n, 25_123n)];
+    const all = [b(1n, 100_000n), b(2n, 1_500_000n), b(3n, 2_512_300n)];
     const { ctx, publicClient } = makeCtx({
-      head: 25_500n,
+      head: 2_550_000n,
       getLogs: ({ event, fromBlock, toBlock }) =>
         event.name === "Borrowed"
           ? all.filter((l) => l.blockNumber >= fromBlock && l.blockNumber <= toBlock)
-          : event.name === "Repaid" && fromBlock <= 15_001n && 15_001n <= toBlock
+          : event.name === "Repaid" && fromBlock <= 1_500_100n && 1_500_100n <= toBlock
             ? [{ args: { loanId: 2n, agentId: 1n } }]
             : [],
     });
-    ctx.config.fromBlock = 500n;
+    ctx.config.fromBlock = 50_000n;
     const loans = JSON.parse(text(await callTool(ctx, "get_loans", { agentId: 1 }))).loans;
     expect(loans.map((l: { loanId: string; status: string }) => [l.loanId, l.status])).toEqual([
       ["1", "open"],
@@ -269,19 +269,19 @@ describe("get_loans chunking", () => {
       .filter((a) => a.event.name === "Borrowed")
       .map((a) => [a.fromBlock, a.toBlock]);
     expect(ranges).toEqual([
-      [500n, 10_499n],
-      [10_500n, 20_499n],
-      [20_500n, 25_500n],
+      [50_000n, 1_049_999n],
+      [1_050_000n, 2_049_999n],
+      [2_050_000n, 2_550_000n],
     ]);
     for (const [, a] of publicClient.getLogs.mock.calls.entries()) {
       const r = a[0] as { fromBlock: bigint; toBlock: bigint };
-      expect(r.toBlock - r.fromBlock).toBeLessThan(10_000n);
+      expect(r.toBlock - r.fromBlock).toBeLessThan(1_000_000n);
       expect(typeof r.toBlock).toBe("bigint"); // never "latest"
     }
   });
 
   it("refuses an unbounded scan and points to ELYRION_FROM_BLOCK", async () => {
-    const { ctx } = makeCtx({ head: 50_000_000n });
+    const { ctx } = makeCtx({ head: 5_000_000_000n });
     const r = await callTool(ctx, "get_loans", { agentId: 1 });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain("ELYRION_FROM_BLOCK");

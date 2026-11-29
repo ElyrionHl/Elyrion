@@ -21,10 +21,10 @@ const USDC_DECIMALS = 6;
 const DAY = 86_400n;
 const FEE_BPS = 100n;
 const MIN_USD = 5;
-/** Block range per getLogs call (public RPCs cap the range). */
-export const LOG_CHUNK = 10_000n;
-/** getLogs ranges in flight at once. */
-const LOG_CONCURRENCY = 8;
+/** Block range per getLogs call: about a day of Elysium blocks (~10 a second); the public RPC serves this width. */
+export const LOG_CHUNK = 1_000_000n;
+/** getLogs ranges in flight at once (the public RPC refuses large JSON-RPC batches as rate-limited). */
+const LOG_CONCURRENCY = 2;
 /** Largest number of ranges get_loans scans before asking for ELYRION_FROM_BLOCK. */
 export const MAX_LOG_CHUNKS = 2_000;
 const MAX_USD = 50;
