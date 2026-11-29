@@ -5,6 +5,7 @@ import { Nav } from "@/components/brand/Nav";
 import { SmoothScroll } from "@/components/brand/SmoothScroll";
 import { CleanHash } from "@/components/brand/CleanHash";
 import { SiteLedger } from "@/components/brand/LiveLedger";
+import { AskEly } from "@/components/AskEly";
 import { explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
 import { ELYR_ADDRESS } from "@/lib/elyr";
@@ -47,6 +48,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
         </main>
         <SiteLedger treasuryHref={treasuryHref()} />
         <Footer addresses={footerAddresses()} />
+        <AskEly />
       </div>
     </Providers>
   );
