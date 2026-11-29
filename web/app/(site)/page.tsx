@@ -10,6 +10,8 @@ import { readConfig } from "@/lib/contracts";
 import { getLedger, getPledge, getStats } from "@/lib/indexer";
 import { LiveLedger, type LedgerInitial } from "@/components/brand/LiveLedger";
 import { ElyrContract } from "@/components/ElyrContract";
+import { ElyrFlow } from "@/components/ElyrFlow";
+import { getElyrFlow } from "@/lib/elyr-flow-server";
 
 /** Re-render at most every 15 s (the indexer caches chain reads for the same TTL). */
 export const revalidate = 15;
@@ -119,8 +121,8 @@ function SectionHead({
 
 export default async function Home() {
   // The pledge is read on its own, so it still shows when the log scan behind the stats fails.
-  const [stats, pledge, ledger] = await Promise.all([getStats(), getPledge(), getLedger()]);
   const { pool, treasury } = readConfig();
+  const [stats, pledge, ledger, elyrFlow] = await Promise.all([getStats(), getPledge(), getLedger(), getElyrFlow(treasury)]);
   const pledgeAddress = treasury ?? pool;
   const ledgerInitial: LedgerInitial = {
     events: ledger.events.map((e) => ({
@@ -278,6 +280,7 @@ export default async function Home() {
             </Reveal>
             <Reveal delay={0.28}>
               <ElyrContract />
+              <ElyrFlow flow={elyrFlow} treasury={treasury} deposited={pledge.deposited} depositedOk={pledge.ok} />
             </Reveal>
           </div>
         </div>
