@@ -60,7 +60,7 @@ const visible = () => document.visibilityState === "visible";
 
 /**
  * "Live Ledger": a slow gold ticker of what happens on Elyrion. The block number is read straight from the
- * Elysium RPC every 1.5 s and the gas price every 15 s; Elyrion events (registrations, line requests, loans,
+ * Elysium RPC every 3 s and the gas price every 30 s; Elyrion events (registrations, line requests, loans,
  * repayments, defaults, deposits) and the treasury deposit come from /api/ledger every 15 s. Every line is a
  * real chain read and links to its transaction; nothing is filled in. Polling stops while the tab is hidden.
  * The track pauses on hover/focus and stands still under reduced motion.

@@ -33,8 +33,8 @@ export interface LedgerItem {
 /** How many events the ledger keeps (newest). */
 export const LEDGER_SIZE = 24;
 /** Client polling: block number from the RPC, gas price from the RPC, events from /api/ledger. */
-export const BLOCK_POLL_MS = 1_500;
-export const GAS_POLL_MS = 15_000;
+export const BLOCK_POLL_MS = 3_000;
+export const GAS_POLL_MS = 30_000;
 export const EVENTS_POLL_MS = 15_000;
 
 const DIGITS = /^\d+$/;

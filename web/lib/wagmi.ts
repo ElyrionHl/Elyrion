@@ -1,5 +1,5 @@
 import { createConfig, http, injected } from "wagmi";
-import { ELYSIUM_EXPLORER, ELYSIUM_RPC, elysium, getRpcUrl, RPC_BATCH } from "./chain";
+import { ELYSIUM_EXPLORER, ELYSIUM_RPC, elysium, getRpcUrl, RPC_BATCH, RPC_FETCH } from "./chain";
 
 /**
  * wagmi config: Elysium only, browser-injected wallets only (no WalletConnect).
@@ -8,7 +8,7 @@ import { ELYSIUM_EXPLORER, ELYSIUM_RPC, elysium, getRpcUrl, RPC_BATCH } from "./
 export const wagmiConfig = createConfig({
   chains: [elysium],
   connectors: [injected()],
-  transports: { [elysium.id]: http(getRpcUrl(), { batch: RPC_BATCH }) },
+  transports: { [elysium.id]: http(getRpcUrl(), { batch: RPC_BATCH, fetchFn: RPC_FETCH }) },
   ssr: true,
 });
 
