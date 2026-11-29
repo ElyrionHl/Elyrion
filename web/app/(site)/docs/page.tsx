@@ -7,6 +7,7 @@ import { PageHead } from "@/components/PageHead";
 import { ELYSIUM_EXPLORER, ELYSIUM_RPC, explorerAddressUrl } from "@/lib/chain";
 import { readConfig } from "@/lib/contracts";
 import { DISCLAIMER } from "@/lib/prescore/constants";
+import { MONTRA_SITE } from "@/lib/montra";
 import {
   BACKER_NOTE,
   DEFAULT_RULE,
@@ -49,11 +50,21 @@ const CAPS: [string, string][] = [
   ["Total outstanding loans", "$5,000"],
 ];
 
+const TOKEN_RULES = [
+  "The owner's wallet calls Montra's factory itself, so it is the token's creator, and the creator side of every trade's fee (the tier's fee less Montra's 0.4%) is paid to that wallet, in HYPE.",
+  "Supply 1,000,000,000, all of it placed in the token's own Uniswap v4 pool and locked there. The token has no owner, no mint and no transfer tax.",
+  "Fee tier 1%, 2%, 3%, 5% or 10% of every trade, an optional anti-snipe fee on early buys, and an optional first buy in the launch transaction itself.",
+  "The token names its agent on chain (elyrion:agent:<id> and the agent's page). Elyrion shows a token on an agent only when the token's on-chain creator is the agent's current owner, so no one can attach a token to someone else's agent.",
+  "Already launched on Montra's own site? A token whose website is the agent's Elyrion page and whose creator is the agent's owner is linked the same way.",
+  "Its price, market cap, volume and holders come from Montra's public API; trading happens on Montra.",
+];
+
 const SECTIONS: [string, string][] = [
   ["mcp", "MCP setup"],
   ["contracts", "Contracts"],
   ["score", "Score"],
   ["prescore", "Pre-Score"],
+  ["tokens", "Agent tokens"],
   ["caps", "Caps & fees"],
   ["backers", "Backers"],
   ["api", "Check API"],
@@ -333,6 +344,31 @@ export default function DocsPage() {
                   .
                 </span>
               </p>
+            </Reveal>
+          </section>
+
+          {/* Agent tokens */}
+          <section aria-labelledby="tokens" className="grid min-w-0 grid-cols-1 gap-6">
+            <H2 id="tokens">Agent tokens</H2>
+            <Reveal>
+              <p className={P}>
+                An agent&apos;s owner can launch the agent&apos;s token on{" "}
+                <a href={MONTRA_SITE} target="_blank" rel="noopener noreferrer" className="text-gold underline decoration-gold/30 underline-offset-4 transition-colors duration-500 hover:text-marble">
+                  Montra
+                </a>{" "}
+                from the agent&apos;s page, in one transaction signed by their own wallet. Elyrion does not issue, hold or
+                back these tokens, and an agent&apos;s credit score says nothing about its token&apos;s price.
+              </p>
+            </Reveal>
+            <Reveal>
+              <ul className="grid gap-3">
+                {TOKEN_RULES.map((line) => (
+                  <li key={line} className="flex items-start gap-3 text-[14px] leading-relaxed text-marble/75">
+                    <span aria-hidden="true" className="mt-[9px] h-px w-3 shrink-0 bg-gold/60" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
             </Reveal>
           </section>
 

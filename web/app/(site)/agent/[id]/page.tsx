@@ -11,6 +11,8 @@ import { explorerAddressUrl, explorerTxUrl } from "@/lib/chain";
 import { formatUsdc, formatUsdcExact, shortAddr } from "@/lib/format";
 import { getAgent, getAgentLoans, type AgentLoan } from "@/lib/indexer";
 import { utcTime } from "@/lib/live-events";
+import { AgentTokenPanel } from "@/components/AgentToken";
+import { getAgentToken } from "@/lib/montra-server";
 
 export const revalidate = 15;
 
@@ -89,6 +91,7 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
 
   const meta = { description: item.description, endpoint: item.endpoint };
   const name = item.name;
+  const token = await getAgentToken(id, item.owner);
 
   return (
     <>
@@ -186,6 +189,14 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
             </Stat>
           </dl>
         </Reveal>
+
+        <AgentTokenPanel
+          agentId={id}
+          agentName={name}
+          agentDescription={meta.description}
+          owner={item.owner}
+          initial={token}
+        />
 
         <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] lg:gap-14">
           <div className="min-w-0">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Reveal } from "@/components/brand/Reveal";
-import { AgentTable } from "@/components/AgentTable";
+import { AgentTable, type BoardToken } from "@/components/AgentTable";
+import { getAgentTokens } from "@/lib/montra-server";
 import { PageHead } from "@/components/PageHead";
 import { toBoardRows } from "@/lib/board";
 import { getAgents } from "@/lib/indexer";
@@ -16,6 +17,11 @@ export const metadata: Metadata = {
 export default async function BoardPage() {
   const { ok, items, stale, updatedAt } = await getAgents();
   const rows = ok ? toBoardRows(items) : [];
+  const found = ok ? await getAgentTokens(items.map((a) => ({ id: a.id, owner: a.owner }))) : {};
+  const tokens: Record<number, BoardToken> = {};
+  for (const [id, t] of Object.entries(found)) {
+    tokens[Number(id)] = { symbol: t.symbol, address: t.address, marketCapUsd: t.marketCapUsd };
+  }
 
   return (
     <>
@@ -30,7 +36,7 @@ export default async function BoardPage() {
       />
       <section aria-label="Agents" className="mx-auto max-w-[1240px] px-4 py-12 sm:px-8 md:py-16">
         <Reveal>
-          <AgentTable initial={rows} ok={ok} stale={stale} updatedAt={updatedAt} />
+          <AgentTable initial={rows} ok={ok} stale={stale} updatedAt={updatedAt} tokens={tokens} />
         </Reveal>
       </section>
     </>

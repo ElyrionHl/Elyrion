@@ -15,6 +15,7 @@ import {
 import { explorerAddressUrl } from "@/lib/chain";
 import { utcTime } from "@/lib/live-events";
 import { shortAddr } from "@/lib/format";
+import { montraTokenUrl, usdCompact } from "@/lib/montra";
 import type { AgentStatus } from "@/lib/indexer";
 
 const POLL_MS = 15_000;
@@ -92,14 +93,35 @@ function SortHeader({
  * visible, so new agents appear without a reload. A failed poll keeps the last
  * real rows.
  */
+/** An agent's token on Montra, for the board chip. */
+export type BoardToken = { symbol: string; address: string; marketCapUsd: number | null };
+
+function TokenChip({ t }: { t: BoardToken }) {
+  return (
+    <a
+      href={montraTokenUrl(t.address)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`$${t.symbol} on Montra`}
+      className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 px-2.5 py-1 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap text-gold transition-colors duration-500 hover:border-gold hover:text-marble"
+    >
+      ${t.symbol}
+      {t.marketCapUsd !== null ? <span className="text-marble/60">· {usdCompact(t.marketCapUsd)}</span> : null}
+    </a>
+  );
+}
+
 export function AgentTable({
   initial,
   ok,
   updatedAt = null,
   stale = false,
+  tokens = {},
 }: {
   initial: BoardRow[];
   ok: boolean;
+  /** Agent tokens on Montra, by agent id (server read; not polled). */
+  tokens?: Record<number, BoardToken>;
   /** Unix ms of the server snapshot. */
   updatedAt?: number | null;
   /** The server served an older snapshot because its last refresh failed. */
@@ -217,9 +239,10 @@ export function AgentTable({
               </div>
               <span className="num shrink-0 text-[26px] leading-none text-gold">{r.score}</span>
             </div>
-            {r.isHouse ? (
-              <div className="mt-2">
-                <HouseBadge />
+            {r.isHouse || tokens[r.id] ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {tokens[r.id] ? <TokenChip t={tokens[r.id]} /> : null}
+                {r.isHouse ? <HouseBadge /> : null}
               </div>
             ) : null}
             <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-3">
@@ -279,6 +302,7 @@ export function AgentTable({
                     <Link href={`/agent/${r.id}`} className="truncate text-[15px] text-marble transition-colors duration-500 hover:text-gold">
                       {r.name}
                     </Link>
+                    {tokens[r.id] ? <TokenChip t={tokens[r.id]} /> : null}
                     {r.isHouse ? <HouseBadge /> : null}
                   </div>
                 </td>
