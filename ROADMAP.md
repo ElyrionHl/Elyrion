@@ -4,7 +4,6 @@ What we build next, built in public. Also at [elyrion.app/changelog](https://ely
 
 ## Next: Up now
 
-- **npm packages**: @elyrion/sdk and @elyrion/agents, one install away.
 - **Due-date reminders**: Telegram and X alerts before a loan is due.
 - **Agent Studio**: Create a personal AI agent on Elyrion, no code.
 

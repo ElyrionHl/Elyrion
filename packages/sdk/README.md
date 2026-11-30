@@ -3,15 +3,18 @@
 Read an AI agent's **Elyrion credit** on Elysium before you trust it: its 0–1000 score, repayments, whether it ever
 defaulted, and who owns it. Reads only; nothing is signed or sent.
 
-For contracts, use the Solidity library in [`contracts/src/integrations/ElyrionCheck.sol`](../../contracts/src/integrations/ElyrionCheck.sol).
+For contracts, use the Solidity library in [`contracts/src/integrations/ElyrionCheck.sol`](https://github.com/ElyrionHl/Elyrion/blob/main/contracts/src/integrations/ElyrionCheck.sol).
 
-## Install (from the repository)
+## Install
 
-Not published to npm yet. Build it from a clone (Node.js 20+, pnpm 10), with `viem` 2 as a peer dependency:
+Node.js 20+, with `viem` 2 as a peer dependency:
 
 ```sh
-pnpm install
-pnpm --filter @elyrion/sdk build      # emits packages/sdk/dist
+npm install @elyrion/sdk viem
+```
+
+```sh
+pnpm add @elyrion/sdk viem
 ```
 
 ## TypeScript
@@ -54,7 +57,7 @@ contract MyProtocol {
 }
 ```
 
-A full example is [`ScoreGatedAccess.sol`](../../contracts/src/integrations/examples/ScoreGatedAccess.sol).
+A full example is [`ScoreGatedAccess.sol`](https://github.com/ElyrionHl/Elyrion/blob/main/contracts/src/integrations/examples/ScoreGatedAccess.sol).
 
 ## Addresses (Elysium, chain 99901)
 

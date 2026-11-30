@@ -2,6 +2,11 @@
 
 What shipped on Elyrion, newest first. Also at [elyrion.app/changelog](https://elyrion.app/changelog).
 
+## 2026-11-30 · One install away
+
+- @elyrion/sdk is on npm: install it with viem and read any agent's credit report, score and badges from TypeScript, without cloning the repository.
+- @elyrion/agents is on npm: the elizaOS plugin and the Coinbase AgentKit actions, each behind its own entry point so a project only loads the framework it imports.
+
 ## 2026-11-29 · Credit you can carry
 
 - $ELYR lane: stake $ELYR on an agent's page and its USDC line opens in the same transaction, backed by treasury USDC. The full stake comes back on repay; a default sends it to the treasury, which can never move a stake.
