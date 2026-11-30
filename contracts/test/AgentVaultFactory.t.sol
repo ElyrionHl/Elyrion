@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {Test} from "forge-std/Test.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {ElyrionPool} from "../src/ElyrionPool.sol";
+import {ElyrionIdentity} from "../src/ElyrionIdentity.sol";
+import {IAgentRegistry} from "../src/interfaces/IAgentRegistry.sol";
+import {AgentVault, IElyrionPoolForVault} from "../src/AgentVault.sol";
+import {AgentVaultFactory} from "../src/AgentVaultFactory.sol";
+import {MockUSDC} from "./mocks/MockUSDC.sol";
+
+contract AgentVaultFactoryTest is Test {
+    MockUSDC usdc;
+    ElyrionIdentity registry;
+    ElyrionPool pool;
+    AgentVaultFactory factory;
+
+    address owner = address(0x0123);
+    address guardian = address(0x6A2D);
+    address treasury = address(0x7EA5);
+    address operator = address(0x09E7);
+    address dave = address(0xDA7E); // agent owner
+    address erin = address(0xE217);
+    address carol = address(0xCA201); // anyone
+
+    function setUp() public {
+        usdc = new MockUSDC();
+        registry = new ElyrionIdentity();
+        pool = new ElyrionPool(IERC20(address(usdc)), IAgentRegistry(address(registry)), treasury, guardian, owner);
+        factory = new AgentVaultFactory(
+            IElyrionPoolForVault(address(pool)), IAgentRegistry(address(registry)), IERC20(address(usdc)), operator, owner
+        );
+    }
+
+    function test_createWithNewAgent_vaultOwnsTheAgent() public {
+        vm.prank(dave);
+        (address vaultAddr, uint256 agentId) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+        AgentVault vault = AgentVault(vaultAddr);
+
+        assertEq(registry.ownerOf(agentId), vaultAddr);
+        assertEq(vault.owner(), dave);
+        assertEq(vault.agentId(), agentId);
+        assertEq(address(vault.factory()), address(factory));
+    }
+
+    function test_createWithNewAgent_emitsVaultCreated() public {
+        address predicted = vm.computeCreateAddress(address(factory), 2); // nonce 1 is the implementation
+        vm.expectEmit(true, true, true, true, address(factory));
+        emit AgentVaultFactory.VaultCreated(predicted, dave, 1);
+        vm.prank(dave);
+        factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+    }
+
+    function test_createForExistingAgent_pullsTheAgentIn() public {
+        vm.startPrank(dave);
+        uint256 agentId = registry.register("ipfs://agent-1");
+        registry.approve(address(factory), agentId);
+        address vaultAddr = factory.createForExistingAgent(agentId, 100e6, 30);
+        vm.stopPrank();
+
+        assertEq(registry.ownerOf(agentId), vaultAddr);
+        assertEq(AgentVault(vaultAddr).owner(), dave);
+        assertEq(AgentVault(vaultAddr).agentId(), agentId);
+    }
+
+    function test_createForExistingAgent_revertsWhenCallerDoesNotOwnIt() public {
+        vm.prank(dave);
+        uint256 agentId = registry.register("ipfs://agent-1");
+        vm.prank(dave);
+        registry.setApprovalForAll(address(factory), true);
+
+        vm.prank(erin);
+        vm.expectRevert();
+        factory.createForExistingAgent(agentId, 100e6, 30);
+        assertEq(registry.ownerOf(agentId), dave);
+    }
+
+    function test_createForExistingAgent_revertsWithoutApproval() public {
+        vm.prank(dave);
+        uint256 agentId = registry.register("ipfs://agent-1");
+
+        vm.prank(dave);
+        vm.expectRevert();
+        factory.createForExistingAgent(agentId, 100e6, 30);
+    }
+
+    function test_eachCreateDeploysADistinctClone() public {
+        vm.prank(dave);
+        (address a,) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+        vm.prank(erin);
+        (address b,) = factory.createWithNewAgent("ipfs://agent-2", 100e6, 30);
+
+        assertTrue(a != b);
+        assertTrue(a != factory.implementation());
+        assertTrue(b != factory.implementation());
+        assertEq(AgentVault(a).owner(), dave);
+        assertEq(AgentVault(b).owner(), erin);
+    }
+
+    function test_everyCloneSharesTheSamePoolRegistryAndToken() public {
+        vm.prank(dave);
+        (address a,) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+        vm.prank(erin);
+        (address b,) = factory.createWithNewAgent("ipfs://agent-2", 100e6, 30);
+
+        for (uint256 i; i < 3; i++) {
+            AgentVault v = AgentVault(i == 0 ? a : i == 1 ? b : factory.implementation());
+            assertEq(address(v.pool()), address(pool));
+            assertEq(address(v.registry()), address(registry));
+            assertEq(address(v.usdc()), address(usdc));
+        }
+        assertEq(factory.operator(), operator);
+    }
+
+    function test_initialize_revertsOnSecondCall() public {
+        vm.prank(dave);
+        (address vaultAddr,) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+
+        vm.prank(address(factory));
+        vm.expectRevert(AgentVault.AlreadyInitialized.selector);
+        AgentVault(vaultAddr).initialize(carol, 99);
+        assertEq(AgentVault(vaultAddr).owner(), dave);
+    }
+
+    function test_initialize_revertsWhenCallerIsNotTheFactory() public {
+        vm.prank(dave);
+        (address vaultAddr,) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+        AgentVault fresh = AgentVault(factory.implementation());
+
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotFactory.selector);
+        fresh.initialize(carol, 7);
+
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotFactory.selector);
+        AgentVault(vaultAddr).initialize(carol, 7);
+    }
+
+    function test_registerAgent_onlyFactoryAndOnlyOnce() public {
+        vm.prank(dave);
+        (address vaultAddr,) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotFactory.selector);
+        AgentVault(vaultAddr).registerAgent("ipfs://evil");
+
+        vm.prank(address(factory));
+        vm.expectRevert(AgentVault.AgentAlreadySet.selector);
+        AgentVault(vaultAddr).registerAgent("ipfs://again");
+    }
+
+    function test_onERC721Received_acceptsOnlyTheAgentFromTheRegistry() public {
+        vm.prank(dave);
+        (address vaultAddr, uint256 agentId) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);
+
+        // a second agent minted by someone else cannot be pushed in
+        vm.prank(erin);
+        uint256 stray = registry.register("ipfs://stray");
+        vm.prank(erin);
+        vm.expectRevert(AgentVault.UnexpectedNft.selector);
+        registry.safeTransferFrom(erin, vaultAddr, stray);
+
+        // the right selector comes back for the right call only
+        vm.prank(address(registry));
+        assertEq(
+            AgentVault(vaultAddr).onERC721Received(address(0), address(0), agentId, ""),
+            AgentVault.onERC721Received.selector
+        );
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.UnexpectedNft.selector);
+        AgentVault(vaultAddr).onERC721Received(address(0), address(0), agentId, "");
+    }
+}
