@@ -41,9 +41,10 @@ struct PoolLoan {
     uint8 status;
 }
 
-/// @notice The mint entry point of ElyrionIdentity. `IAgentRegistry` only carries the views.
+/// @notice The write entry points of ElyrionIdentity. `IAgentRegistry` only carries the views.
 interface IAgentRegistrar {
     function register(string calldata agentURI) external returns (uint256 agentId);
+    function setAgentURI(uint256 agentId, string calldata agentURI) external;
 }
 
 /// @title AgentVault
@@ -325,6 +326,13 @@ contract AgentVault is IERC721Receiver {
         if (agentId != 0) revert AgentAlreadySet();
         agentId = IAgentRegistrar(address(registry)).register(agentURI);
         return agentId;
+    }
+
+    /// @notice Owner updates the agent's metadata URI. `ElyrionIdentity.setAgentURI` requires the agent's owner,
+    ///         which is this vault, so without this forwarder the URI chosen at creation would be frozen for the
+    ///         vault's whole life. Changes nothing the pool reads, and nothing about who can move value.
+    function setAgentURI(string calldata agentURI) external onlyOwner {
+        IAgentRegistrar(address(registry)).setAgentURI(agentId, agentURI);
     }
 
     /// @notice Accepts only this vault's own agent, sent by the registry. Any other NFT reverts.
