@@ -15,6 +15,8 @@ interface IElyrionPoolForVault {
     function MAX_LOAN() external view returns (uint256);
     function MIN_TERM() external view returns (uint256);
     function MAX_TERM() external view returns (uint256);
+    function requestLine(uint256 agentId, uint256 amount) external;
+    function closeLine(uint256 agentId) external;
 }
 
 /// @notice The mint entry point of ElyrionIdentity. `IAgentRegistry` only carries the views.
@@ -110,6 +112,17 @@ contract AgentVault is IERC721Receiver {
         if (operatorPaused) return address(0);
         address override_ = operatorOverride;
         return override_ != address(0) ? override_ : factory.operator();
+    }
+
+    /// @notice Owner asks the pool for a credit line of `amount`. The pool gates this on the agent's owner, which is
+    ///         this vault, so the check here is what keeps the operator out of line setup.
+    function requestLine(uint256 amount) external onlyOwner {
+        pool.requestLine(agentId, amount);
+    }
+
+    /// @notice Owner closes the agent's line. The pool reverts while a loan is open.
+    function closeLine() external onlyOwner {
+        pool.closeLine(agentId);
     }
 
     function _setTerms(uint256 principal_, uint256 termDays_) private {
