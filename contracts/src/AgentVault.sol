@@ -80,6 +80,7 @@ contract AgentVault is IERC721Receiver {
     error NotOwner();
     error NotOperator();
     error FeeRunwayShort();
+    error CycleAlreadyOpen();
     error PrincipalOutOfBounds();
     error TermOutOfBounds();
     error AgentAlreadySet();
@@ -151,6 +152,8 @@ contract AgentVault is IERC721Receiver {
     ///         itself when it is current.
     function startCycle() external returns (uint256 loanId) {
         if (msg.sender != owner && msg.sender != operator()) revert NotOperator();
+        // An open loan is not a funding problem; say so before the runway check can mislead the runner.
+        if (pool.openLoanOf(agentId) != 0) revert CycleAlreadyOpen();
         uint256 principal_ = principal;
         uint256 termDays_ = termDays;
         if (freeUsdc() < feeFor(principal_, termDays_ * 1 days)) revert FeeRunwayShort();

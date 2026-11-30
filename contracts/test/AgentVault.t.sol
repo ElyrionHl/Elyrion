@@ -312,4 +312,21 @@ contract AgentVaultTest is Test {
         assertEq(vault.freeUsdc(), fee * 3 + fee / 2); // 4.5 fees held, one now owed
         assertEq(vault.cyclesAffordable(), 3);
     }
+
+    function test_startCycle_revertsWithCycleAlreadyOpenNotFeeRunwayShort() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(operator);
+        vault.startCycle();
+
+        // Drain the free USDC so the runway check alone would also fail; the open loan must still be named.
+        uint256 free = vault.freeUsdc();
+        vm.prank(address(vault));
+        usdc.transfer(carol, free);
+        assertLt(vault.freeUsdc(), vault.feeFor(vault.principal(), vault.termDays() * 1 days));
+
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.CycleAlreadyOpen.selector);
+        vault.startCycle();
+    }
 }
