@@ -4,7 +4,7 @@ pragma solidity 0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
-import {AgentVault, IElyrionPoolForVault} from "../src/AgentVault.sol";
+import {AgentVault, IElyrionPoolForVault, PoolLoan} from "../src/AgentVault.sol";
 import {AgentVaultFactory} from "../src/AgentVaultFactory.sol";
 import {IAgentRegistry} from "../src/interfaces/IAgentRegistry.sol";
 
@@ -43,6 +43,8 @@ contract AgentVaultForkTest is Test {
         return num / den + (num % den == 0 ? 0 : 1);
     }
 
+    /// @dev Consistency only: the reference fee below is written from the same repo source as the vault, so this
+    ///      cannot show the deployed pool computes the same thing. `test_fork_realBorrowFeeMatchesFeeFor` does.
     function test_fork_feeForMatchesTheLivePool() public view {
         uint256 feeBps = POOL.FEE_BPS();
         assertEq(feeBps, 100, "live FEE_BPS is not the 100 the design assumes");
@@ -94,4 +96,56 @@ contract AgentVaultForkTest is Test {
         assertEq(REGISTRY.ownerOf(agentId), recipient, "the agent came back through the live registry");
         assertEq(IERC721(address(REGISTRY)).balanceOf(vaultAddr), 0);
     }
+    /// @notice The one test that runs the live pool's own arithmetic: a real borrow on the fork, whose stored fee is
+    ///         compared with the vault's `feeFor`. The grid test above compares the vault with a formula written in
+    ///         this file, from the same repo source, so it cannot catch a deployed pool that computes something else.
+    function test_fork_realBorrowFeeMatchesFeeFor() public {
+        IPoolLive pool = IPoolLive(address(POOL));
+        // An awkward principal and term, so the ceiling rounding is exercised, within the live caps at fork time.
+        uint256 principal = 5_333_333;
+        uint256 termDays = 3;
+        require(pool.maxLoan() >= principal, "live maxLoan below the test principal");
+
+        vm.prank(owner);
+        (address vaultAddr, uint256 agentId) = factory.createWithNewAgent("https://example.com/fork-borrow", principal, termDays);
+        AgentVault vault = AgentVault(vaultAddr);
+        vm.prank(owner);
+        vault.requestLine(principal);
+
+        // Play the backer: deposit just enough to cover the line and the borrow, within the live deposit cap.
+        address backer = address(0xBAC4);
+        uint256 need = principal + 1e6;
+        uint256 headroom = pool.maxTotalDeposits() - pool.totalAssets();
+        require(headroom >= need, "no deposit headroom under the live cap");
+        uint256 idleBefore = pool.idleLiquidity();
+        deal(address(USDC), backer, need);
+        vm.startPrank(backer);
+        USDC.approve(address(pool), need);
+        pool.deposit(need);
+        pool.openLine(agentId, principal);
+        vm.stopPrank();
+        assertGe(pool.idleLiquidity(), idleBefore + need - 1, "deposit did not land");
+
+        uint256 expectedFee = vault.feeFor(principal, termDays * 1 days);
+        deal(address(USDC), vaultAddr, expectedFee);
+        vm.prank(owner);
+        uint256 loanId = vault.startCycle();
+
+        PoolLoan memory loan = pool.getLoan(loanId);
+        assertEq(loan.principal, principal, "principal");
+        assertEq(loan.term, termDays * 1 days, "term");
+        assertEq(loan.fee, 5334, "hand-computed ceil(5333333 * 100 * 3 / 300000)");
+        assertEq(loan.fee, expectedFee, "the live pool charged a different fee than feeFor");
+        assertEq(loan.fee, vault.feeFor(loan.principal, loan.term), "feeFor on the stored loan");
+    }
+}
+
+interface IPoolLive {
+    function maxLoan() external view returns (uint256);
+    function maxTotalDeposits() external view returns (uint256);
+    function totalAssets() external view returns (uint256);
+    function idleLiquidity() external view returns (uint256);
+    function deposit(uint256 assets) external returns (uint256);
+    function openLine(uint256 agentId, uint256 amount) external;
+    function getLoan(uint256 loanId) external view returns (PoolLoan memory);
 }
