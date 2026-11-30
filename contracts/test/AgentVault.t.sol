@@ -202,4 +202,114 @@ contract AgentVaultTest is Test {
         (address lineBacker,,) = pool.lines(id);
         assertEq(lineBacker, backer);
     }
+
+    // ---------------------------------------------------------------- startCycle
+
+    function _readyToBorrow() internal {
+        vm.prank(dave);
+        vault.requestLine(30e6);
+        _backerOpensLine(30e6);
+    }
+
+    function test_startCycle_borrowsExactlyTheOwnersTerms() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(operator);
+        uint256 loanId = vault.startCycle();
+
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        assertEq(loan.agentId, vault.agentId());
+        assertEq(loan.borrower, address(vault));
+        assertEq(loan.principal, vault.principal());
+        assertEq(loan.term, vault.termDays() * 1 days);
+        assertEq(loan.principal, 20e6);
+        assertEq(loan.term, 3 days);
+        assertEq(usdc.balanceOf(address(vault)), 1e6 + 20e6);
+    }
+
+    function test_startCycle_byOperator() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(operator);
+        uint256 loanId = vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), loanId);
+    }
+
+    function test_startCycle_byOwner() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(dave);
+        uint256 loanId = vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), loanId);
+    }
+
+    function test_startCycle_revertsForAnyoneElse() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOperator.selector);
+        vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_startCycle_revertsWhilePaused() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(dave);
+        vault.setPaused(true);
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOperator.selector);
+        vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_startCycle_revertsWhenFreeUsdcCannotCoverTheFee() public {
+        _readyToBorrow();
+        uint256 fee = vault.feeFor(vault.principal(), vault.termDays() * 1 days);
+        usdc.mint(address(vault), fee - 1); // one wei short of the fee
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.FeeRunwayShort.selector);
+        vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+
+        usdc.mint(address(vault), 1); // exactly the fee
+        vm.prank(operator);
+        vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 1);
+    }
+
+    function test_feeFor_matchesThePool() public {
+        // 50e6 * 100 * 7 days / (30 days * 10_000) = 116_666.67 -> ceil 116_667
+        assertEq(vault.feeFor(50e6, 7 days), 116_667);
+
+        vm.prank(dave);
+        vault.setTerms(50e6, 7);
+        vm.prank(dave);
+        vault.requestLine(50e6);
+        _backerOpensLine(50e6);
+        usdc.mint(address(vault), 1e6);
+        vm.prank(operator);
+        uint256 loanId = vault.startCycle();
+        assertEq(pool.getLoan(loanId).fee, 116_667);
+    }
+
+    function test_cyclesAffordable_countsFromTheLiveBalance() public {
+        _readyToBorrow();
+        uint256 fee = vault.feeFor(20e6, 3 days);
+        assertEq(vault.cyclesAffordable(), 0);
+
+        usdc.mint(address(vault), fee * 3 + fee / 2);
+        assertEq(vault.cyclesAffordable(), 3);
+
+        // A direct transfer moves it with no bookkeeping in the vault.
+        usdc.mint(address(vault), fee);
+        assertEq(vault.cyclesAffordable(), 4);
+
+        // An open loan reserves principal + fee, so the borrowed principal is not counted as free.
+        vm.prank(operator);
+        vault.startCycle();
+        assertEq(vault.reservedUsdc(), 20e6 + fee);
+        assertEq(vault.freeUsdc(), fee * 3 + fee / 2); // 4.5 fees held, one now owed
+        assertEq(vault.cyclesAffordable(), 3);
+    }
 }
