@@ -17,6 +17,22 @@ interface IElyrionPoolForVault {
     function MAX_TERM() external view returns (uint256);
     function requestLine(uint256 agentId, uint256 amount) external;
     function closeLine(uint256 agentId) external;
+    function FEE_BPS() external view returns (uint256);
+    function openLoanOf(uint256 agentId) external view returns (uint256);
+    function borrow(uint256 agentId, uint256 amount, uint256 term) external returns (uint256 loanId);
+    function getLoan(uint256 loanId) external view returns (PoolLoan memory);
+}
+
+/// @notice Mirrors `ElyrionPool.Loan` field for field. `status` is the pool's `LoanStatus` enum (0 = Open).
+struct PoolLoan {
+    uint256 agentId;
+    address borrower;
+    uint256 principal;
+    uint256 fee;
+    uint256 start;
+    uint256 term;
+    uint256 dueAt;
+    uint8 status;
 }
 
 /// @notice The mint entry point of ElyrionIdentity. `IAgentRegistry` only carries the views.
@@ -57,10 +73,13 @@ contract AgentVault is IERC721Receiver {
     event TermsSet(uint256 principal, uint256 termDays);
     event OperatorOverrideSet(address operatorOverride);
     event OperatorPausedSet(bool paused);
+    event CycleStarted(uint256 indexed loanId, uint256 principal, uint256 termDays);
 
     error AlreadyInitialized();
     error NotFactory();
     error NotOwner();
+    error NotOperator();
+    error FeeRunwayShort();
     error PrincipalOutOfBounds();
     error TermOutOfBounds();
     error AgentAlreadySet();
@@ -123,6 +142,46 @@ contract AgentVault is IERC721Receiver {
     /// @notice Owner closes the agent's line. The pool reverts while a loan is open.
     function closeLine() external onlyOwner {
         pool.closeLine(agentId);
+    }
+
+    /// @notice Borrows the owner's fixed terms from the pool. Takes no arguments: principal and term come from
+    ///         storage, so the caller cannot shape the loan. Refuses unless the free USDC already covers the fee this
+    ///         loan will owe, which is what guarantees the vault can repay principal + fee. The pool's own
+    ///         `maxLoan`/line limits are deliberately not re-checked here; the pool rejects an over-limit principal
+    ///         itself when it is current.
+    function startCycle() external returns (uint256 loanId) {
+        if (msg.sender != owner && msg.sender != operator()) revert NotOperator();
+        uint256 principal_ = principal;
+        uint256 termDays_ = termDays;
+        if (freeUsdc() < feeFor(principal_, termDays_ * 1 days)) revert FeeRunwayShort();
+        loanId = pool.borrow(agentId, principal_, termDays_ * 1 days);
+        emit CycleStarted(loanId, principal_, termDays_);
+    }
+
+    /// @notice The fee the pool will charge for `amount` over `term` seconds. Same formula and rounding as
+    ///         `ElyrionPool.borrow`, with `FEE_BPS` read from the pool.
+    function feeFor(uint256 amount, uint256 term) public view returns (uint256) {
+        return Math.mulDiv(amount, pool.FEE_BPS() * term, 30 days * 10_000, Math.Rounding.Ceil);
+    }
+
+    /// @notice `principal + fee` of this agent's open loan, read from the loan itself; 0 when none is open.
+    function reservedUsdc() public view returns (uint256) {
+        uint256 loanId = pool.openLoanOf(agentId);
+        if (loanId == 0) return 0;
+        PoolLoan memory loan = pool.getLoan(loanId);
+        return loan.principal + loan.fee;
+    }
+
+    /// @notice USDC held right now beyond what the open loan reserves. Read live, never stored.
+    function freeUsdc() public view returns (uint256) {
+        uint256 balance = usdc.balanceOf(address(this));
+        uint256 reserved = reservedUsdc();
+        return balance > reserved ? balance - reserved : 0;
+    }
+
+    /// @notice How many more cycles of the current terms the free USDC pays the fee for.
+    function cyclesAffordable() external view returns (uint256) {
+        return freeUsdc() / feeFor(principal, termDays * 1 days);
     }
 
     function _setTerms(uint256 principal_, uint256 termDays_) private {
