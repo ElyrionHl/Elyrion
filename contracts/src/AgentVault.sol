@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import {IAgentRegistry} from "./interfaces/IAgentRegistry.sol";
 import {AgentVaultFactory} from "./AgentVaultFactory.sol";
@@ -18,6 +19,7 @@ interface IElyrionPoolForVault {
     function MAX_TERM() external view returns (uint256);
     function requestLine(uint256 agentId, uint256 amount) external;
     function closeLine(uint256 agentId) external;
+    function lines(uint256 agentId) external view returns (address backer, uint256 amount, uint256 lockedShares);
     function FEE_BPS() external view returns (uint256);
     function openLoanOf(uint256 agentId) external view returns (uint256);
     function borrow(uint256 agentId, uint256 amount, uint256 term) external returns (uint256 loanId);
@@ -80,6 +82,7 @@ contract AgentVault is IERC721Receiver {
     event OperatorPausedSet(bool paused);
     event CycleStarted(uint256 indexed loanId, uint256 principal, uint256 termDays);
     event CycleRepaid(uint256 indexed loanId);
+    event Exited(address indexed to);
 
     error AlreadyInitialized();
     error NotFactory();
@@ -88,6 +91,8 @@ contract AgentVault is IERC721Receiver {
     error FeeRunwayShort();
     error CycleAlreadyOpen();
     error NoOpenCycle();
+    error ExceedsFreeUsdc();
+    error LoanOpen();
     error RepayTooEarly();
     error PrincipalOutOfBounds();
     error TermOutOfBounds();
@@ -215,6 +220,27 @@ contract AgentVault is IERC721Receiver {
         uint256 balance = usdc.balanceOf(address(this));
         uint256 reserved = reservedUsdc();
         return balance > reserved ? balance - reserved : 0;
+    }
+
+    /// @notice Owner takes USDC out to an address of their choosing, never below what the open loan reserves.
+    function withdrawUsdc(uint256 amount, address to) external onlyOwner {
+        if (amount > freeUsdc()) revert ExceedsFreeUsdc();
+        usdc.safeTransfer(to, amount);
+    }
+
+    /// @notice Owner leaves in one call: switches the operator off, closes the agent's line if one exists, sends every
+    ///         USDC and the agent NFT to `to`. Reverts while a loan is open, because the USDC is owed. A defaulted
+    ///         agent has no line (the pool deleted it), so the close is skipped rather than assumed.
+    function exit(address to) external onlyOwner {
+        uint256 id = agentId;
+        if (pool.openLoanOf(id) != 0) revert LoanOpen();
+        operatorPaused = true;
+        emit OperatorPausedSet(true);
+        (address backer,,) = pool.lines(id);
+        if (backer != address(0)) pool.closeLine(id);
+        usdc.safeTransfer(to, usdc.balanceOf(address(this)));
+        IERC721(address(registry)).safeTransferFrom(address(this), to, id);
+        emit Exited(to);
     }
 
     /// @notice How many more cycles of the current terms the free USDC pays the fee for.
