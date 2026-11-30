@@ -16,7 +16,7 @@
 - Every file, comment, identifier, revert name and test name is in English.
 - `ElyrionPool`, `ElyrionIdentity`, `ElyScore`, `ElyrStakeBacker` and `ElyrionReputation` are deployed and must not be modified.
 - The vault handles USDC only. It never holds or stakes `$ELYR` and never calls `ElyrStakeBacker`.
-- Bounds and fee arithmetic are read from the pool at run time, never copied: `FEE_BPS`, `QUALIFY_HOLD`, `MIN_TERM`, `MAX_TERM`, `MIN_LOAN`, `MAX_LOAN` are all `public constant` on `ElyrionPool`.
+- Bounds and fee arithmetic are read from the pool at run time, never copied: `FEE_BPS`, `MIN_TERM`, `MAX_TERM`, `MIN_LOAN`, `MAX_LOAN` are all `public constant` on `ElyrionPool`. (`QUALIFY_HOLD` was in this list while the repay gate used it; it no longer is — see Review Focus 2.)
 - The fee formula the vault must match exactly: `Math.mulDiv(amount, FEE_BPS * term, 30 days * 10_000, Math.Rounding.Ceil)`.
 - No role other than the vault's owner may move USDC or the agent NFT out of a vault, or send either to an address the owner did not name. The factory owner has no claim on any vault's assets.
 - On Windows, `forge` is invoked as `& "$HOME\.foundry\bin\forge.exe"`. The commands below are written as `forge …`.
@@ -26,7 +26,9 @@
 Input classes the spec implies that no task's own happy path exercises. Each has its test added to the task that owns the code.
 
 1. **A clone initialised twice.** `initialize` on a minimal proxy is callable by anyone unless guarded; a second call would hand the vault to a new owner. (Task 1)
-2. **A term shorter than `QUALIFY_HOLD`.** The repay gate must fall back to `dueAt`, or such a loan is unrepayable until it is already late. (Task 5)
+2. **Every term gates at `dueAt`.** A non-owner may repay only from `loan.dueAt`; the owner may repay at any time. (Task 5)
+
+   This entry originally read "A term shorter than `QUALIFY_HOLD`. The repay gate must fall back to `dueAt`, or such a loan is unrepayable until it is already late", and the gate was built as `min(loan.start + pool.QUALIFY_HOLD(), loan.dueAt)`. **That wording was superseded by the project owner's decision at final review.** The hold guards only the qualified-repayment flag, not `dollarSecondsRepaid`, which `ElyScore` is worth up to 400 of 1000 points on and which credits the time the loan was actually held — so on a 4–7 day term the hold left a window in which any passer-by could repay, cut the cycle's credit and spend the owner's fee doing it. The gate is now `loan.dueAt` for every term, which makes the short-term fallback moot (it was already `dueAt` for 1–3 days) and leaves `[dueAt, dueAt + GRACE]`, a full day, for a permissionless rescue of a loan an absent operator left open. The binding statement is the design document's decision "Who may repay, and when". (Task 5)
 3. **An agent that has already defaulted.** `stats[agentId].defaulted` is permanent and the line is deleted; the owner must still be able to withdraw and take the agent out. (Task 6)
 4. **Settings changed while a loan is open.** The reserve guard must be computed from the open loan's own `principal + fee`, not from the current `principal`/`termDays` settings, or lowering the settings frees USDC the vault still owes. (Task 6)
 5. **A USDC that moves less than it is asked to.** The vault must never keep its own copy of its USDC balance in storage: every guard and view reads `usdc.balanceOf(address(this))` live. A stored balance would drift from reality against a token that takes a fee on transfer, and the drift lands on the one guard that keeps a loan repayable. (Task 4)
@@ -257,14 +259,14 @@ git commit -m "feat(vault): start a cycle on the owner's fixed terms, never past
 **Interfaces:**
 - Produces:
   - `vault.repayCycle()` — anyone, from `repayableAt()`; the owner at any time
-  - `vault.repayableAt() → uint256` — `min(loan.start + pool.QUALIFY_HOLD(), loan.dueAt)`, or `0` when no loan is open
+  - `vault.repayableAt() → uint256` — `loan.dueAt`, or `0` when no loan is open (built as `min(loan.start + pool.QUALIFY_HOLD(), loan.dueAt)`; superseded at final review, see Review Focus 2)
   - `event CycleRepaid(uint256 indexed loanId)`
 
 - [ ] **Step 1: Write the failing tests**
 
 ```solidity
-function test_repayableAt_isTheQualifyingHoldForANormalTerm()  // 5-day term -> start + 3 days
-function test_repayableAt_fallsBackToDueDateForAShortTerm()    // Review Focus 2: 2-day term -> dueAt
+function test_repayableAt_isTheDueDateForALongTerm()           // 5-day term -> dueAt, later than start + 3 days
+function test_repayableAt_isTheDueDateForAShortTermToo()        // Review Focus 2: 2-day term -> dueAt as well
 function test_repayCycle_revertsBeforeTheGateForAStranger()
 function test_repayCycle_byStrangerAfterTheGate()              // carol repays; vault's USDC pays, not carol's
 function test_repayCycle_byOwnerAtAnyTime()                    // one hour in
