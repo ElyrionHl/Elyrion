@@ -524,7 +524,84 @@ contract AgentVaultTest is Test {
         assertEq(usdc.balanceOf(address(vault)), 5e6);
     }
 
+    // ---------------------------------------------------------------- withdrawAgent
+
+    function test_withdrawAgent_movesTheAgentAndLeavesTheUsdcAlone() public {
+        uint256 id = vault.agentId();
+        usdc.mint(address(vault), 5e6);
+        assertEq(vault.operator(), operator);
+
+        vm.expectEmit(true, false, false, false, address(vault));
+        emit AgentVault.AgentWithdrawn(carol);
+        vm.prank(dave);
+        vault.withdrawAgent(carol);
+
+        assertEq(registry.ownerOf(id), carol);
+        assertTrue(vault.operatorPaused());
+        assertEq(vault.operator(), address(0));
+        // the USDC did not move: that is the whole point of the split
+        assertEq(usdc.balanceOf(address(vault)), 5e6);
+        assertEq(usdc.balanceOf(carol), 0);
+    }
+
+    function test_withdrawAgent_onlyOwner() public {
+        uint256 id = vault.agentId();
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.withdrawAgent(operator);
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.withdrawAgent(carol);
+        assertEq(registry.ownerOf(id), address(vault));
+        assertFalse(vault.operatorPaused());
+    }
+
+    function test_withdrawAgent_revertsWhileALoanIsOpen() public {
+        uint256 id = vault.agentId();
+        _openCycle(5);
+        vm.prank(dave);
+        vm.expectRevert(AgentVault.LoanOpen.selector);
+        vault.withdrawAgent(dave);
+        assertEq(registry.ownerOf(id), address(vault));
+    }
+
+    /// @dev The reason the path exists: a USDC that refuses transfers must not be able to trap the agent.
+    function test_withdrawAgent_worksWhenTheTokenRefusesTransfers() public {
+        uint256 id = vault.agentId();
+        usdc.mint(address(vault), 5e6);
+        vm.mockCallRevert(address(usdc), abi.encodeWithSelector(IERC20.transfer.selector), "frozen");
+
+        vm.prank(dave);
+        vm.expectRevert();
+        vault.exit(dave);
+
+        vm.prank(dave);
+        vault.withdrawAgent(dave);
+        assertEq(registry.ownerOf(id), dave);
+    }
+
+    function test_withdrawAgent_worksAfterADefault() public {
+        uint256 id = vault.agentId();
+        uint256 loanId = _openCycle(3);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        vm.warp(loan.dueAt + pool.GRACE() + 1);
+        pool.markDefault(loanId);
+
+        vm.prank(dave);
+        vault.withdrawAgent(dave);
+        assertEq(registry.ownerOf(id), dave);
+    }
+
     // ---------------------------------------------------------------- exit
+
+    function test_exit_sweepsNothingWhenTheVaultHoldsNoUsdc() public {
+        uint256 id = vault.agentId();
+        assertEq(usdc.balanceOf(address(vault)), 0);
+        vm.prank(dave);
+        vault.exit(carol);
+        assertEq(registry.ownerOf(id), carol);
+        assertEq(usdc.balanceOf(carol), 0);
+    }
 
     function test_exit_sendsTheAgentAndEveryTokenToTheOwner() public {
         uint256 id = vault.agentId();
