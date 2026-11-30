@@ -17,6 +17,8 @@ export interface RunnerConfig {
   factories: Address[];
   /** Vaults to work on in addition to the ones discovered from the pool's logs. May be empty. */
   extraVaults: Address[];
+  /** When true, work on `extraVaults` ONLY and scan no logs at all. Requires a non-empty list. */
+  vaultsOnly: boolean;
   /** This lane's own wallet key. Never log it, never return it, never put it in an error. */
   key: Hex;
   intervalSec: number;
@@ -67,6 +69,14 @@ function wholeNumber(raw: string | undefined, name: string, fallback: number, mi
   return value;
 }
 
+function flag(raw: string | undefined, name: string): boolean {
+  const trimmed = raw?.trim().toLowerCase() ?? "";
+  if (trimmed === "" ) return false;
+  if (trimmed === "1" || trimmed === "true") return true;
+  if (trimmed === "0" || trimmed === "false") return false;
+  throw new ConfigError(`${name} must be 1, 0, true or false.`);
+}
+
 function wholeBigint(raw: string | undefined, name: string, fallback: bigint): bigint {
   const trimmed = raw?.trim();
   if (!trimmed) return fallback;
@@ -92,11 +102,19 @@ export function loadRunnerConfig(lane: Lane, env: NodeJS.ProcessEnv = process.en
   // ever hold one. Anti-goal 3 of the design is a runner with any path to an owner's key.
   const base: Config = { ...loadConfig(env), agentKey: undefined };
   const heartbeatPath = env.ELYRION_RUNNER_HEARTBEAT?.trim() || null;
+  const extraVaults = addressList(env.ELYRION_VAULTS, "ELYRION_VAULTS", false);
+  const vaultsOnly = flag(env.ELYRION_VAULTS_ONLY, "ELYRION_VAULTS_ONLY");
+  // Without a list this would discover nothing and repay nothing, silently — the exact failure the lane exists
+  // to prevent, arrived at through configuration.
+  if (vaultsOnly && extraVaults.length === 0) {
+    throw new ConfigError("ELYRION_VAULTS_ONLY needs ELYRION_VAULTS: with no list there would be nothing to work on.");
+  }
   const healthRaw = env.ELYRION_RUNNER_HEALTH_PORT?.trim() || "";
   return {
     base,
     factories: addressList(env.ELYRION_VAULT_FACTORIES, "ELYRION_VAULT_FACTORIES", true),
-    extraVaults: addressList(env.ELYRION_VAULTS, "ELYRION_VAULTS", false),
+    extraVaults,
+    vaultsOnly,
     key: laneKey(lane, env),
     intervalSec: wholeNumber(
       env.ELYRION_RUNNER_INTERVAL_SEC,

@@ -20,6 +20,7 @@ import { agentVaultAbi } from "../../mcp/src/abi/AgentVault.js";
 import { identityAbi } from "../../mcp/src/abi/ElyrionIdentity.js";
 import { poolAbi } from "../../mcp/src/abi/ElyrionPool.js";
 import { byPosition, eventsOf, fetchLogs } from "../../web/lib/logs.js";
+import { mapLimited, READ_CONCURRENCY, UNCACHED } from "./discovery.js";
 import type { OpenLoan, PoolState, VaultState } from "./state.js";
 
 export async function readPoolState(client: PublicClient, pool: Address): Promise<PoolState> {
@@ -41,9 +42,12 @@ export async function readVaultStates(
   registry: Address,
   vaults: { vault: Address; agentId: bigint }[],
   repaidAt: Map<string, number>,
+  onFailure?: (vault: Address, message: string) => void,
 ): Promise<VaultState[]> {
-  return Promise.all(
-    vaults.map(async ({ vault, agentId }) => {
+  // Settled per vault, not as one Promise.all. One bad address — a typo in ELYRION_VAULTS is the likely
+  // source, and that variable is published for owners — must cost that vault its tick, never every vault.
+  const settled = await mapLimited(vaults, READ_CONCURRENCY, async ({ vault, agentId }) => {
+    try {
       const onVault = { address: vault, abi: agentVaultAbi } as const;
 
       const [credit, owner, principal, termDays, operator, operatorPaused, freeUsdc, agentOwner] = await Promise.all([
@@ -90,8 +94,12 @@ export async function readVaultStates(
         loan,
         lastRepaidAt: repaidAt.get(agentId.toString()) ?? null,
       };
-    }),
-  );
+    } catch (e) {
+      onFailure?.(vault, e instanceof Error ? e.message : "unknown error");
+      return null;
+    }
+  });
+  return settled.filter((state): state is VaultState => state !== null);
 }
 
 /**
@@ -104,12 +112,12 @@ export async function repaidAtFromLogs(
   pool: Address,
   fromBlock: bigint,
 ): Promise<Map<string, number>> {
-  const toBlock = await client.getBlockNumber();
+  const toBlock = await client.getBlockNumber(UNCACHED);
   const logs = await fetchLogs(client, pool, eventsOf(poolAbi, ["Repaid"]), fromBlock, toBlock);
   const sorted = [...logs].sort(byPosition);
 
   const uniqueBlocks = [...new Set(sorted.map((log) => log.blockNumber))];
-  const headers = await Promise.all(uniqueBlocks.map((blockNumber) => client.getBlock({ blockNumber })));
+  const headers = await mapLimited(uniqueBlocks, READ_CONCURRENCY, (blockNumber) => client.getBlock({ blockNumber }));
   const timeOf = new Map<string, number>(
     uniqueBlocks.map((blockNumber, i) => [blockNumber.toString(), Number(headers[i]!.timestamp)]),
   );

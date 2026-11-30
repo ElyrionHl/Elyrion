@@ -2,10 +2,18 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { EXIT_GAS_FLOOR, EXIT_RPC_DOWN, healthBody, nextDelayMs, runLane, RpcDownError, type Lane } from "./lane.js";
 
 type Opts = Parameters<typeof runLane>[1];
+
+function capture() {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  });
+  return { lines, restore: () => spy.mockRestore() };
+}
 
 function lane(tick: Lane["tick"], over: Partial<Lane> = {}): Lane {
   return { name: "keep", intervalSec: 1, jitterSec: 0, tick, ...over };
@@ -91,18 +99,74 @@ test("a tick that throws is logged and the next one still runs", async () => {
 
 // The two tests below stop only because the lane exits by itself, so they carry a short timeout: a lane
 // that stopped exiting must fail fast rather than run forever.
-test("gas below the floor exits non-zero", async () => {
+test("below the gas floor the lane warns and keeps working", async () => {
+  // A lane that can still send should send: a repayment made is a default avoided. Refusing to work while
+  // the wallet still has gas would guarantee zero repayments where it could have made several.
+  const signals = new EventEmitter();
+  const counter = stopAfter(signals, 2);
+  const log = capture();
+  let code: number;
+  try {
+    code = await runLane(lane(counter.tick), opts({ signals, gasFloorWei: 10n ** 16n, gasBalance: async () => 10n ** 15n }));
+  } finally {
+    log.restore();
+  }
+  expect(code).toBe(0);
+  expect(counter.runs).toBe(2);
+  expect(log.lines.join(String.fromCharCode(10))).toMatch(/below the floor/i);
+}, 5_000);
+
+test("a wallet with no gas at all exits non-zero", async () => {
   let runs = 0;
   const code = await runLane(
     lane(async () => {
       runs += 1;
     }),
-    opts({ gasFloorWei: 10n ** 16n, gasBalance: async () => 10n ** 15n }),
+    opts({ gasFloorWei: 10n ** 16n, gasBalance: async () => 0n }),
   );
   expect(code).toBe(EXIT_GAS_FLOOR);
-  expect(code).not.toBe(0);
-  // It must not pretend to work: the tick never runs on an empty wallet.
+  // It cannot send anything, so it must not pretend to work.
   expect(runs).toBe(0);
+}, 5_000);
+
+test("a failing gas read counts toward the RPC-down exit rather than killing the lane", async () => {
+  // The gas read is the FIRST chain call of every iteration. Outside the tick error handling it pre-empted
+  // the whole RpcDownError mechanism and surfaced as an unhandled rejection, exiting 1 — the one code the
+  // runbook tells an operator not to restart on.
+  let reads = 0;
+  const code = await runLane(
+    lane(async () => {}),
+    opts({
+      maxRpcFailTicks: 3,
+      gasBalance: async () => {
+        reads += 1;
+        throw new Error("eth_getBalance failed");
+      },
+    }),
+  );
+  expect(code).toBe(EXIT_RPC_DOWN);
+  expect(reads).toBe(3);
+}, 5_000);
+
+test("one failing gas read does not end the lane", async () => {
+  const signals = new EventEmitter();
+  let reads = 0;
+  const code = await runLane(
+    lane(async () => {
+      signals.emit("SIGTERM");
+    }),
+    opts({
+      signals,
+      maxRpcFailTicks: 3,
+      gasBalance: async () => {
+        reads += 1;
+        if (reads === 1) throw new Error("blip");
+        return 10n ** 18n;
+      },
+    }),
+  );
+  expect(code).toBe(0);
+  expect(reads).toBe(2);
 }, 5_000);
 
 test("maxRpcFailTicks consecutive RpcDownError exits non-zero", async () => {

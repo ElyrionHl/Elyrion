@@ -83,6 +83,8 @@ export interface Stack {
   /** Makes every USDC transfer revert, standing in for a token that pauses or blacklists. */
   blockUsdcTransfers(blocked: boolean): Promise<void>;
   warp(seconds: number): Promise<void>;
+  /** Mines `count` empty blocks, so a block-window scan can be pushed past its clamp. */
+  mine(count: number): Promise<void>;
   openLoanOf(agentId: bigint): Promise<bigint>;
   creditReport(agentId: bigint): Promise<CreditReport>;
   stop(): Promise<void>;
@@ -285,6 +287,10 @@ export async function startStack(): Promise<Stack> {
       });
     };
 
+    const mine = async (count: number): Promise<void> => {
+      await publicClient!.request({ method: "anvil_mine", params: [`0x${count.toString(16)}`] } as never);
+    };
+
     const warp = async (seconds: number): Promise<void> => {
       await publicClient!.request({ method: "evm_increaseTime", params: [seconds] } as never);
       await publicClient!.request({ method: "evm_mine", params: [] } as never);
@@ -308,6 +314,7 @@ export async function startStack(): Promise<Stack> {
       fundVault,
       blockUsdcTransfers,
       warp,
+      mine,
       openLoanOf,
       creditReport,
       stop,

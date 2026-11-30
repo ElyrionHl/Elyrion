@@ -51,6 +51,7 @@ export async function boot(lane: Lane): Promise<Booted> {
       registry: config.base.identity,
       implementations,
       extraVaults: config.extraVaults,
+      vaultsOnly: config.vaultsOnly,
       windowSec: config.windowSec,
       deployBlock: config.base.fromBlock,
       secrets: [config.key],

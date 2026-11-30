@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import type { WalletClient } from "viem";
 import { agentVaultAbi } from "../../mcp/src/abi/AgentVault.js";
 import { poolAbi } from "../../mcp/src/abi/ElyrionPool.js";
+import { windowFromBlock } from "./discovery.js";
 import { sendRepay } from "./send.js";
 import { DEV_KEYS, foundryAvailable, startStack, type Stack } from "./test/harness.js";
 import { makeKeepTick, makeStartTick, operatorMismatch, type TickDeps } from "./ticks.js";
@@ -71,6 +72,28 @@ scenario(
 );
 
 scenario(
+  "the starter still finds a line older than the repayment window",
+  async () =>
+    withStack(async (s) => {
+      // A credit line is durable state announced by a one-shot event: LineOpened fires once, and only
+      // closeLine or markDefault removes a line. Scanning line events through a trailing window therefore
+      // loses every established vault once the chain outruns the window — silently, because a line has no
+      // expiry for anything to notice.
+      const { agentId } = await ready(s);
+      await s.mine(30);
+
+      // windowSec 1 is a ten-block span. Assert the window actually bites: every other test in this repo is
+      // blind to this because windowFromBlock clamps to the deploy block on a young chain.
+      const latest = await s.publicClient.getBlockNumber({ cacheTime: 0 });
+      expect(windowFromBlock(latest, 1, s.deployBlock)).toBeGreaterThan(s.deployBlock);
+
+      await makeStartTick({ ...deps(s, s.wallets.operator), windowSec: 1 })(await chainNow(s));
+      expect(await s.openLoanOf(agentId)).not.toBe(0n);
+    }),
+  180_000,
+);
+
+scenario(
   "the starter never runs and the keeper still repays before dueAt + GRACE",
   async () =>
     withStack(async (s) => {
@@ -118,16 +141,14 @@ scenario(
 );
 
 scenario(
-  "a defaulted agent is reported once, not on every tick",
+  "a persistent skip reason is logged once, not on every tick",
   async () =>
     withStack(async (s) => {
-      const { vault, agentId } = await ready(s);
-      await s.send(s.wallets.operator, { address: vault, abi: agentVaultAbi, functionName: "startCycle", args: [] });
-      const loanId = await s.openLoanOf(agentId);
-      await s.warp(4 * 86_400 + 86_400 + 1);
-      await s.send(s.wallets.other, { address: s.pool, abi: poolAbi, functionName: "markDefault", args: [loanId] });
-      expect((await s.creditReport(agentId)).defaulted).toBe(true);
-
+      // The previous version of this test asserted "at most one" mention of a DEFAULTED vault. markDefault
+      // also emits LineClosed, so that vault left the candidate set entirely and the count was zero — the
+      // test passed with the dedupe deleted outright. A reason that persists is what actually pins it.
+      const { vault, agentId } = await s.createVault(10_000_000n, 4n);
+      await s.openLine(agentId, 20_000_000n); // a line, but never funded
       const startTick = makeStartTick(deps(s, s.wallets.operator));
       const log = capture();
       try {
@@ -138,10 +159,99 @@ scenario(
       } finally {
         log.restore();
       }
-      // markDefault also deletes the line, so the vault leaves the starter's candidate set as well; either
-      // way, a permanently dead vault must not produce a line of log every tick forever.
-      const mentions = log.lines.filter((l) => l.toLowerCase().includes(vault.toLowerCase()));
-      expect(mentions.length).toBeLessThanOrEqual(1);
+      const mentions = log.lines.filter(
+        (l) => l.includes("fee-runway-short") && l.toLowerCase().includes(vault.toLowerCase()),
+      );
+      expect(mentions).toHaveLength(1);
+      expect(await s.openLoanOf(agentId)).toBe(0n);
+    }),
+  180_000,
+);
+
+scenario(
+  "a default in the window is reported once, as the worst outcome in the system",
+  async () =>
+    withStack(async (s) => {
+      // markDefault zeroes a score forever and burns a third party backer shares. Before this, the only
+      // trace it left anywhere was a NoOpenCycle logged in the same words as a successful peer rescue.
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.operator, { address: vault, abi: agentVaultAbi, functionName: "startCycle", args: [] });
+      const loanId = await s.openLoanOf(agentId);
+      await s.warp(4 * 86_400 + 86_400 + 1);
+      await s.send(s.wallets.other, { address: s.pool, abi: poolAbi, functionName: "markDefault", args: [loanId] });
+
+      const keepTick = makeKeepTick(deps(s, s.wallets.other));
+      const log = capture();
+      try {
+        const now = await chainNow(s);
+        await keepTick(now);
+        await keepTick(now);
+        await keepTick(now);
+      } finally {
+        log.restore();
+      }
+      const reported = log.lines.filter((l) => /defaulted/i.test(l) && l.includes(String(agentId)));
+      expect(reported).toHaveLength(1);
+    }),
+  180_000,
+);
+
+scenario(
+  "a vault whose agent left it is logged rather than vanishing",
+  async () =>
+    withStack(async (s) => {
+      // withdrawAgent does not close the line, so the agent stays in LineOpened minus LineClosed. But
+      // ownerOf now points at the new holder, which keepOnlyClones drops — so without this the vault left
+      // the working set with no line of explanation for its owner.
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.owner, {
+        address: vault,
+        abi: agentVaultAbi,
+        functionName: "withdrawAgent",
+        args: [s.owner],
+      });
+      const startTick = makeStartTick(deps(s, s.wallets.operator));
+      const log = capture();
+      try {
+        const now = await chainNow(s);
+        await startTick(now);
+        await startTick(now);
+      } finally {
+        log.restore();
+      }
+      const reported = log.lines.filter((l) => /not a vault|no longer/i.test(l));
+      expect(reported).toHaveLength(1);
+      expect(await s.openLoanOf(agentId)).toBe(0n);
+    }),
+  180_000,
+);
+
+scenario(
+  "vaultsOnly skips discovery entirely",
+  async () =>
+    withStack(async (s) => {
+      // The spec promises an owner can run a keeper for their own vault "without scanning any logs at all".
+      // Pointed at a pool address that serves no logs, a discovery-free tick must still work.
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.operator, { address: vault, abi: agentVaultAbi, functionName: "startCycle", args: [] });
+      await s.warp(4 * 86_400);
+
+      let scans = 0;
+      const counting = new Proxy(s.publicClient, {
+        get(target, prop, recv) {
+          if (prop === "getLogs") scans += 1;
+          return Reflect.get(target, prop, recv) as unknown;
+        },
+      });
+      await makeKeepTick({
+        ...deps(s, s.wallets.other),
+        client: counting,
+        extraVaults: [vault],
+        vaultsOnly: true,
+      })(await chainNow(s));
+
+      expect(scans).toBe(0);
+      expect(await s.openLoanOf(agentId)).toBe(0n);
     }),
   180_000,
 );
@@ -227,6 +337,129 @@ scenario(
         expect(all).not.toContain(key.toLowerCase());
         expect(all).not.toContain(key.slice(2).toLowerCase());
       }
+    }),
+  180_000,
+);
+
+
+// ---------------------------------------------------------------------------------------------------------
+// The cases the spec lists under "Proving it". Each existed only as a unit test over a fabricated VaultState,
+// and the ledger already shows why that is not equivalent: withdrawAgent also sets operatorPaused, a fact no
+// fixture would have produced. These check that the chain really produces the state the gates assume.
+// ---------------------------------------------------------------------------------------------------------
+
+/** Runs one starter tick and asserts the vault was skipped for `reason`, with nothing sent. */
+async function expectSkip(s: Stack, vault: `0x${string}`, agentId: bigint, reason: string): Promise<void> {
+  const log = capture();
+  try {
+    await makeStartTick(deps(s, s.wallets.operator))(await chainNow(s));
+  } finally {
+    log.restore();
+  }
+  expect(await s.openLoanOf(agentId)).toBe(0n);
+  expect(
+    log.lines.filter((l) => l.includes(reason) && l.toLowerCase().includes(vault.toLowerCase())),
+  ).toHaveLength(1);
+}
+
+scenario(
+  "a vault with a line but no fee money is skipped as fee-runway-short",
+  async () =>
+    withStack(async (s) => {
+      const { vault, agentId } = await s.createVault(10_000_000n, 4n);
+      await s.openLine(agentId, 20_000_000n);
+      await expectSkip(s, vault, agentId, "fee-runway-short");
+    }),
+  180_000,
+);
+
+scenario(
+  "the owner pausing the operator is skipped as operator-paused",
+  async () =>
+    withStack(async (s) => {
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.owner, { address: vault, abi: agentVaultAbi, functionName: "setPaused", args: [true] });
+      await expectSkip(s, vault, agentId, "operator-paused");
+    }),
+  180_000,
+);
+
+scenario(
+  "the owner appointing their own operator is skipped as not-our-operator",
+  async () =>
+    withStack(async (s) => {
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.owner, {
+        address: vault,
+        abi: agentVaultAbi,
+        functionName: "setOperator",
+        args: [s.wallets.other.account!.address],
+      });
+      await expectSkip(s, vault, agentId, "not-our-operator");
+    }),
+  180_000,
+);
+
+scenario(
+  "a paused pool is skipped as pool-paused",
+  async () =>
+    withStack(async (s) => {
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.owner, { address: s.pool, abi: poolAbi, functionName: "pause", args: [] });
+      await expectSkip(s, vault, agentId, "pool-paused");
+    }),
+  180_000,
+);
+
+scenario(
+  "the pool's outstanding cap is skipped as pool-cap-reached",
+  async () =>
+    withStack(async (s) => {
+      const { vault, agentId } = await ready(s);
+      // Tightened below this vault's principal. setMaxOutstanding only ever tightens, which is why this is
+      // the honest way to reach the cap without opening eighteen loans.
+      await s.send(s.wallets.owner, {
+        address: s.pool,
+        abi: poolAbi,
+        functionName: "setMaxOutstanding",
+        args: [5_000_000n],
+      });
+      await expectSkip(s, vault, agentId, "pool-cap-reached");
+    }),
+  180_000,
+);
+
+scenario(
+  "a maxLoan tightening strands a stored principal on-chain",
+  async () =>
+    withStack(async (s) => {
+      // Nobody touched the vault or its line. This is the state only the owner can fix, with setTerms.
+      const { vault, agentId } = await ready(s);
+      await s.send(s.wallets.owner, {
+        address: s.pool,
+        abi: poolAbi,
+        functionName: "setMaxLoan",
+        args: [5_000_000n],
+      });
+      await expectSkip(s, vault, agentId, "principal-above-limit");
+    }),
+  180_000,
+);
+
+scenario(
+  "an agent with no line never reaches the starter at all",
+  async () =>
+    withStack(async (s) => {
+      // Not a skip: with no line the agent is not a candidate, so it is never read and never mentioned.
+      const { vault, agentId } = await s.createVault(10_000_000n, 4n);
+      const log = capture();
+      try {
+        await makeStartTick(deps(s, s.wallets.operator))(await chainNow(s));
+      } finally {
+        log.restore();
+      }
+      expect(await s.openLoanOf(agentId)).toBe(0n);
+      expect(log.lines.join("|").toLowerCase()).not.toContain(vault.toLowerCase());
     }),
   180_000,
 );
