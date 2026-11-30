@@ -5,8 +5,10 @@
  * reads — that is exactly how the house agent failed before. So a lane distinguishes two things:
  *
  * - A vault that cannot run is normal. The tick logs it and the loop continues.
- * - A lane that cannot run is an outage. An empty gas wallet, or `maxRpcFailTicks` consecutive ticks in which
- *   every call failed, exits non-zero so a supervisor restarts it and an external check can see it is gone.
+ * - A lane that cannot run is an outage. A wallet with no gas at all, or `maxRpcFailTicks` consecutive ticks in
+ *   which a chain call failed, exits non-zero so a supervisor restarts it and an external check can see it is
+ *   gone. A balance merely *below* the configured floor is warned about and worked through: a lane that can
+ *   still send should send, because a repayment made is a default avoided.
  *
  * The heartbeat records only completed ticks, and the health endpoint serves its age, so the uptime check the
  * runbook asks for can tell a wedged lane from a working one. Neither of those replaces the supervisor: this
@@ -23,6 +25,8 @@ export const EXIT_OK = 0;
 export const EXIT_CONFIG = 1;
 export const EXIT_GAS_FLOOR = 2;
 export const EXIT_RPC_DOWN = 3;
+/** An unexpected error escaped the lane. Restarting is reasonable. */
+export const EXIT_UNEXPECTED = 4;
 
 /** Thrown by a tick when every chain call failed, as opposed to one vault misbehaving. */
 export class RpcDownError extends Error {}
@@ -108,16 +112,28 @@ export async function runLane(lane: Lane, opts: RunLaneOptions): Promise<number>
   let consecutiveRpcFailures = 0;
   try {
     while (!stopping) {
-      // Checked before the tick: a lane with no gas cannot do its job, and must not look like one that can.
-      const balance = await opts.gasBalance();
-      if (balance < opts.gasFloorWei) {
-        log(`${lane.name}: gas balance ${balance} is below the floor ${opts.gasFloorWei}; exiting for a restart`);
-        exit = EXIT_GAS_FLOOR;
-        break;
-      }
-
       try {
-        const nowSec = await opts.now();
+        // Both chain reads below sit inside this try deliberately. The gas read is the first call of every
+        // iteration, and when it sat outside, an RPC outage escaped runLane as an unhandled rejection: Node
+        // exited 1, the one code the runbook tells an operator not to restart on, and the RpcDownError
+        // budget further down was never reached at all.
+        const balance = await opts.gasBalance().catch((e: unknown) => {
+          throw new RpcDownError(e instanceof Error ? e.message : "could not read the gas balance");
+        });
+        if (balance === 0n) {
+          log(`${lane.name}: the wallet has no gas; exiting so a supervisor restarts a funded lane`);
+          exit = EXIT_GAS_FLOOR;
+          break;
+        }
+        if (balance < opts.gasFloorWei) {
+          // Warned, not stopped. A lane that can still send should send: a repayment made is a default
+          // avoided, and refusing to work on 0.009 HYPE would guarantee zero repayments where it could
+          // have made several. Only a wallet that provably cannot send gives up.
+          log(`${lane.name}: gas balance ${balance} is below the floor ${opts.gasFloorWei}; top it up`);
+        }
+        const nowSec = await opts.now().catch((e: unknown) => {
+          throw new RpcDownError(e instanceof Error ? e.message : "could not read chain time");
+        });
         await lane.tick(nowSec);
         consecutiveRpcFailures = 0;
         lastTickAt = nowSec;

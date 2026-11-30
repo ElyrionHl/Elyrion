@@ -90,6 +90,13 @@ test("the runner never carries an owner key", () => {
   expect(cfg.base.agentKey).toBeUndefined();
 });
 
+test("vaultsOnly defaults off and requires an explicit vault list", () => {
+  expect(loadRunnerConfig("keep", env()).vaultsOnly).toBe(false);
+  expect(loadRunnerConfig("keep", env({ ELYRION_VAULTS: VAULT, ELYRION_VAULTS_ONLY: "1" })).vaultsOnly).toBe(true);
+  // Without a list it would discover nothing and silently repay nothing at all.
+  expect(() => loadRunnerConfig("keep", env({ ELYRION_VAULTS_ONLY: "1" }))).toThrow(/ELYRION_VAULTS/);
+});
+
 test("a non-numeric interval throws ConfigError", () => {
   expect(() => loadRunnerConfig("keep", env({ ELYRION_RUNNER_INTERVAL_SEC: "soon" }))).toThrow(ConfigError);
   expect(() => loadRunnerConfig("keep", env({ ELYRION_RUNNER_INTERVAL_SEC: "soon" }))).toThrow(

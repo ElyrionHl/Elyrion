@@ -26,6 +26,40 @@ import { poolAbi } from "../../mcp/src/abi/ElyrionPool.js";
 import { byPosition, eventsOf, fetchLogs } from "../../web/lib/logs.js";
 import { isCloneOf } from "./clone.js";
 
+/**
+ * A scan is bounded with an uncached head reading. viem caches getBlockNumber for its cacheTime, and a stale
+ * head silently truncates the range: the events in those blocks are simply not in the result, with nothing to
+ * say so. Same class of fault as scanning from the wrong start.
+ */
+export const UNCACHED = { cacheTime: 0 } as const;
+
+/**
+ * Logical reads in flight per call site. The documented refusal in `web/lib/logs.ts` is about `getLogs`, which
+ * is far heavier than an `eth_call`, and the transport coalesces up to 100 calls into one HTTP request — so
+ * this is sized to keep roughly one full batch in flight rather than to throttle. With no bound at all, a
+ * keeper at the pool's own ceiling of `maxOutstanding / MIN_LOAN` loans would fire thousands of calls at once.
+ */
+export const READ_CONCURRENCY = 100;
+
+/** Runs `work` over `items`, at most `limit` at a time, preserving input order. */
+export async function mapLimited<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await work(items[i]!);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 /** Elysium produces about ten blocks a second. */
 const BLOCKS_PER_SEC = 10n;
 
@@ -53,7 +87,7 @@ export async function keeperCandidates(
   pool: Address,
   fromBlock: bigint,
 ): Promise<KeeperCandidate[]> {
-  const toBlock = await client.getBlockNumber();
+  const toBlock = await client.getBlockNumber(UNCACHED);
   const events = eventsOf(poolAbi, ["Borrowed", "Repaid", "Defaulted"]);
   const logs = await fetchLogs(client, pool, events, fromBlock, toBlock);
   const open = new Map<string, KeeperCandidate>();
@@ -78,7 +112,7 @@ export async function starterCandidates(
   pool: Address,
   fromBlock: bigint,
 ): Promise<StarterCandidate[]> {
-  const toBlock = await client.getBlockNumber();
+  const toBlock = await client.getBlockNumber(UNCACHED);
   const events = eventsOf(poolAbi, ["LineOpened", "LineClosed"]);
   const logs = await fetchLogs(client, pool, events, fromBlock, toBlock);
   const lines = new Map<string, StarterCandidate>();
@@ -93,23 +127,40 @@ export async function starterCandidates(
   return [...lines.values()];
 }
 
+/**
+ * Loans the pool marked defaulted inside the window: a score zeroed forever and a backer's shares burned.
+ *
+ * Reported rather than inferred. Before this existed, the only trace a default left in this software was a
+ * `NoOpenCycle` from `repayCycle` — classified as "another keeper or the owner got there first", which is the
+ * worst outcome in the system described in the words of a successful rescue.
+ */
+export async function defaultedInWindow(
+  client: PublicClient,
+  pool: Address,
+  fromBlock: bigint,
+): Promise<{ agentId: bigint; loanId: bigint }[]> {
+  const toBlock = await client.getBlockNumber(UNCACHED);
+  const logs = await fetchLogs(client, pool, eventsOf(poolAbi, ["Defaulted"]), fromBlock, toBlock);
+  return [...logs]
+    .sort(byPosition)
+    .map((log) => ({ agentId: log.args.agentId as bigint, loanId: log.args.loanId as bigint }));
+}
+
 /** The address holding each agent. For a vault-run agent this is the vault; for a hand-run one, a wallet. */
 export async function resolveVaults(
   client: PublicClient,
   registry: Address,
   agentIds: bigint[],
 ): Promise<{ vault: Address; agentId: bigint }[]> {
-  return Promise.all(
-    agentIds.map(async (agentId) => ({
-      vault: (await client.readContract({
-        address: registry,
-        abi: identityAbi,
-        functionName: "ownerOf",
-        args: [agentId],
-      })) as Address,
-      agentId,
-    })),
-  );
+  return mapLimited(agentIds, READ_CONCURRENCY, async (agentId) => ({
+    vault: await client.readContract({
+      address: registry,
+      abi: identityAbi,
+      functionName: "ownerOf",
+      args: [agentId],
+    }),
+    agentId,
+  }));
 }
 
 /** Keeps only the addresses whose code is an EIP-1167 clone of one of `implementations`. */
@@ -118,7 +169,7 @@ export async function keepOnlyClones(
   addresses: Address[],
   implementations: Address[],
 ): Promise<Address[]> {
-  const codes = await Promise.all(addresses.map((address) => client.getCode({ address })));
+  const codes = await mapLimited(addresses, READ_CONCURRENCY, (address) => client.getCode({ address }));
   return addresses.filter((_, i) => {
     const code = codes[i];
     return code !== undefined && implementations.some((impl) => isCloneOf(code, impl));

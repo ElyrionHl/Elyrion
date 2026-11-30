@@ -25,11 +25,12 @@ a default is shown.
 | `ELYRION_RPC_URL` | both | `https://rpc.elysium.kinetiq.xyz` | Defaults to Elysium's public RPC. |
 | `ELYRION_FROM_BLOCK` | both | `1234567` | The contracts' deploy block. Log scans never start before it. |
 | `ELYRION_VAULT_FACTORIES` | both | `0x…,0x…` | Comma-separated. At least one. A clone is recognised by its factory's `implementation`. |
-| `ELYRION_VAULTS` | keeper | `0x…` | Comma-separated, optional. Vaults to work on **in addition** to discovered ones. |
+| `ELYRION_VAULTS` | both | `0x…` | Comma-separated, optional. Vaults to work on **in addition** to discovered ones. |
+| `ELYRION_VAULTS_ONLY` | both | `1` | Work on `ELYRION_VAULTS` only and scan no logs at all. Needs a non-empty list. Default off. |
 | `ELYRION_STARTER_KEY` | starter | — | The operator wallet's private key. Never logged, never echoed in an error. |
 | `ELYRION_KEEPER_KEY` | keeper | — | An unprivileged wallet's private key. |
 | `ELYRION_RUNNER_INTERVAL_SEC` | both | `900` | Default **1800** for the starter, **900** for the keeper. |
-| `ELYRION_RUNNER_WINDOW_SEC` | keeper | `1209600` | How far back to look for loans that might still be open. Default 14 days. |
+| `ELYRION_RUNNER_WINDOW_SEC` | both | `1209600` | How far back to look for loans that might still be open, and for repayments that order the starter's queue. Default 14 days. **Credit lines are never scanned through this window** — a line is durable and would silently disappear from the starter once the chain outran it. |
 | `ELYRION_RUNNER_GAS_FLOOR_WEI` | both | `10000000000000000` | Below this the lane exits rather than pretend to work. Default 0.01 HYPE. |
 | `ELYRION_RUNNER_HEALTH_PORT` | both | `9301` | Serves the last completed tick and its age. No server when unset. |
 | `ELYRION_RUNNER_HEARTBEAT` | both | `/var/run/elyrion/keep.json` | A file holding the last completed tick. Not written when unset. |
@@ -60,8 +61,13 @@ An owner can run a keeper for their own vault alone, with no log scanning and no
 
 ```powershell
 $env:ELYRION_VAULTS = "0xMyVault"
+$env:ELYRION_VAULTS_ONLY = "1"
 pnpm runner:keep
 ```
+
+With `ELYRION_VAULTS_ONLY` the lane reads no logs at all, so nothing it needs can fail in the pool's log
+history and it does not depend on Elyrion's view of the chain. The trade is that such a lane cannot report
+defaults, which are discovered from events — leave it off if you want that reporting as well as your own vault.
 
 The keeper does not ask who the operator is or whether a vault is paused. A vault whose owner switched
 Elyrion's operator off is still rescued, and that cannot harm them: the gate is the due date, where ending the
@@ -94,8 +100,9 @@ leaves the previous time in place, which is what makes a stale age meaningful.
 | --- | --- | --- |
 | `0` | SIGINT or SIGTERM; the current tick finished first. | Nothing. |
 | `1` | Misconfiguration, or a starter that is not the operator of a factory it was given. | Fix the environment. A restart loop will not help. |
-| `2` | The wallet's gas balance is below the floor. | Fund the wallet. |
-| `3` | Every chain call failed for `ELYRION_RUNNER_MAX_RPC_FAIL_TICKS` ticks in a row. | Check the RPC. A restart is reasonable. |
+| `2` | The wallet has no gas at all. | Fund the wallet. A balance merely below the floor is warned about, not fatal: the lane keeps working, because a repayment made is a default avoided. |
+| `3` | A chain call failed for `ELYRION_RUNNER_MAX_RPC_FAIL_TICKS` ticks in a row. | Check the RPC. A restart is reasonable. |
+| `4` | An unexpected error escaped the lane. | Read the message. A restart is reasonable. |
 
 A vault that cannot run — no line, no fee runway, a tightened `maxLoan` — never exits a lane. It is logged
 once, when its reason first appears or changes, and the per-tick summary line carries the counts.

@@ -17,7 +17,7 @@
  */
 import { errorMessage } from "../../mcp/src/tools.js";
 import { boot } from "./boot.js";
-import { EXIT_CONFIG, runLane } from "./lane.js";
+import { EXIT_CONFIG, EXIT_UNEXPECTED, runLane } from "./lane.js";
 import { makeKeepTick } from "./ticks.js";
 
 function fail(message: string): never {
@@ -53,4 +53,9 @@ async function main(): Promise<void> {
   process.exit(code);
 }
 
-void main();
+// Without this, any error escaping main surfaces as an unhandled rejection and Node exits 1 — the one code
+// the runbook tells an operator not to restart on.
+void main().catch((e: unknown) => {
+  console.error(`vault-runner keep: ${errorMessage(e)}`);
+  process.exit(EXIT_UNEXPECTED);
+});

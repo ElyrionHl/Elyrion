@@ -105,6 +105,26 @@ scenario("feeForNextCycle matches the pool's own fee formula", async () => {
   expect(v.feeForNextCycle).toBe(58_334n);
 });
 
+scenario("one unreadable vault does not stop the others", async () => {
+  // A single bad address — a typo in ELYRION_VAULTS is the likely source, and the spec publishes that
+  // variable for owners — must cost that vault its tick, not cost every vault its tick.
+  const s = stack!;
+  const good = await s.createVault(10_000_000n, 4n);
+  const bad = "0x000000000000000000000000000000000000dEaD" as const;
+  const failures: { vault: string; message: string }[] = [];
+  const states = await readVaultStates(
+    s.publicClient,
+    s.pool,
+    s.identity,
+    [{ vault: bad, agentId: 999_999n }, { vault: good.vault, agentId: good.agentId }],
+    new Map(),
+    (vault, message) => failures.push({ vault, message }),
+  );
+  expect(states.map((v) => v.vault)).toEqual([good.vault]);
+  expect(failures).toHaveLength(1);
+  expect(failures[0]!.vault).toBe(bad);
+}, 180_000);
+
 scenario("pool state reads the live caps", async () => {
   const s = stack!;
   const pool = await readPoolState(s.publicClient, s.pool);
