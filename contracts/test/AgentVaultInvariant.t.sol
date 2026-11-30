@@ -52,6 +52,9 @@ contract VaultHandler is Test {
     bool public repayFailed; // a repayment the vault promises must succeed reverted
     bool public earlyRepayAllowed; // a stranger repaid before repayableAt()
     bool public startedWithoutRunway; // a cycle started although free USDC did not cover its fee
+    bool public overWithdrew; // withdrawUsdc paid out more than freeUsdc()
+    bool public gateMismatch; // repayableAt() differs from min(start + QUALIFY_HOLD, dueAt) read from the pool
+    bool public unauthorizedOwnerCall; // a non-owner got an owner-only entry point through
     bool public startFailed; // an authorised, fundable startCycle reverted
     bool public unauthorizedStart; // someone neither owner nor operator started a cycle
     bool public withdrewIntoReserve; // withdrawUsdc let free funds drop below what the open loan reserves
@@ -282,8 +285,13 @@ contract VaultHandler is Test {
         uint256 owed = vault.reservedUsdc();
         bool owner_ = who % 2 == 0;
         address caller = owner_ ? vaultOwners[v] : stranger;
-        bool early = block.timestamp < vault.repayableAt();
-        uint256 dueAt = pool.getLoan(loanId).dueAt;
+        // The gate is computed here from the pool's own loan, never by asking the vault what it thinks it is.
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        uint256 gate = loan.start + pool.QUALIFY_HOLD();
+        if (loan.dueAt < gate) gate = loan.dueAt;
+        if (vault.repayableAt() != gate) gateMismatch = true;
+        bool early = block.timestamp < gate;
+        uint256 dueAt = loan.dueAt;
 
         _begin();
         vm.prank(caller);
@@ -315,6 +323,74 @@ contract VaultHandler is Test {
         if (usdc.balanceOf(address(vault)) < vault.reservedUsdc()) withdrewIntoReserve = true;
         calls["withdraw"]++;
         if (vault.reservedUsdc() != 0) calls["withdrawWithLoanOpen"]++;
+    }
+
+    /// @dev Asks for more than `freeUsdc()` and must be refused. With a loan open the extra is chosen so the balance
+    ///      could cover it, which is exactly the case where a wrong check would pay out what the pool is owed.
+    function overWithdraw(uint256 vSeed, uint256 extra, uint256 toSeed) external {
+        (uint256 v, bool live) = _pick(vSeed);
+        if (!live) return;
+        AgentVault vault = vaults[v];
+        uint256 reserved = vault.reservedUsdc();
+        uint256 free = vault.freeUsdc();
+        extra = reserved != 0 ? bound(extra, 1, reserved) : bound(extra, 1, 1e6);
+        address to = recipients[toSeed % recipients.length];
+        _begin();
+        vm.prank(vaultOwners[v]);
+        try vault.withdrawUsdc(free + extra, to) {
+            overWithdrew = true;
+        } catch {
+            calls["overWithdrawRefused"]++;
+            if (reserved != 0) calls["overWithdrawRefusedLoanOpen"]++;
+        }
+        _end(address(0), 0);
+    }
+
+    /// @dev Every owner-only entry point, called by someone who is not the owner (a stranger, the factory operator,
+    ///      or another vault's owner). Each must revert.
+    function probeAccess(uint256 vSeed, uint256 callerSeed) external {
+        (uint256 v, bool live) = _pick(vSeed);
+        if (!live) return;
+        AgentVault vault = vaults[v];
+        address caller = callerSeed % 3 == 0
+            ? stranger
+            : callerSeed % 3 == 1 ? factory.operator() : vaultOwners[(v + 1) % vaults.length];
+        uint256 free = vault.freeUsdc();
+        bool ok;
+        for (uint256 i; i < 7; i++) {
+            vm.prank(caller);
+            if (i == 0) {
+                try vault.withdrawUsdc(free > 0 ? 1 : 0, caller) {
+                    ok = true;
+                } catch {}
+            } else if (i == 1) {
+                try vault.exit(caller) {
+                    ok = true;
+                } catch {}
+            } else if (i == 2) {
+                try vault.setTerms(5e6, 1) {
+                    ok = true;
+                } catch {}
+            } else if (i == 3) {
+                try vault.setPaused(true) {
+                    ok = true;
+                } catch {}
+            } else if (i == 4) {
+                try vault.setOperator(caller) {
+                    ok = true;
+                } catch {}
+            } else if (i == 5) {
+                try vault.requestLine(5e6) {
+                    ok = true;
+                } catch {}
+            } else {
+                try vault.closeLine() {
+                    ok = true;
+                } catch {}
+            }
+        }
+        if (ok) unauthorizedOwnerCall = true;
+        calls["probeAccess"]++;
     }
 
     /// @dev Exit is terminal for a vault, so it only fires one time in twelve.
@@ -429,7 +505,7 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
 
         handler = new VaultHandler(pool, usdc, registry, factory, owner, vaults, owners, backers);
 
-        bytes4[] memory selectors = new bytes4[](14);
+        bytes4[] memory selectors = new bytes4[](16);
         selectors[0] = VaultHandler.fund.selector;
         selectors[1] = VaultHandler.setTerms.selector;
         selectors[2] = VaultHandler.setPaused.selector;
@@ -444,6 +520,8 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
         selectors[11] = VaultHandler.markDefault.selector;
         selectors[12] = VaultHandler.warp.selector;
         selectors[13] = VaultHandler.startCycle.selector; // weighted: cycles are the point
+        selectors[14] = VaultHandler.overWithdraw.selector;
+        selectors[15] = VaultHandler.probeAccess.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
@@ -467,6 +545,7 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
         }
         assertFalse(handler.repayFailed(), "a repayment the vault promises reverted");
         assertFalse(handler.withdrewIntoReserve(), "USDC owed to the pool left the vault");
+        assertFalse(handler.overWithdrew(), "withdrawUsdc paid out more than the free USDC");
         assertFalse(handler.startFailed(), "an authorised, funded cycle could not start");
         assertFalse(handler.startedWithoutRunway(), "a cycle started without the fee runway");
     }
@@ -477,6 +556,7 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
     ///      vaults and the pool, only an address an owner named may hold USDC.
     function invariant_usdcOnlyLeavesToThePoolOrAnOwnerNamedAddress() public view {
         assertFalse(handler.unexplainedFlow(), "USDC reached an address it was not entitled to");
+        assertFalse(handler.unauthorizedOwnerCall(), "a non-owner reached an owner-only function");
         assertFalse(handler.usdcCreatedOrLost(), "USDC appeared or vanished inside an action");
         for (uint256 i; i < handler.bystandersLength(); i++) {
             address a = handler.bystanders(i);
@@ -520,7 +600,8 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
 
     /// @dev The gate that keeps a passer-by from ending a cycle before it qualifies.
     function invariant_aStrangerCannotRepayBeforeTheGate() public view {
-        assertFalse(handler.earlyRepayAllowed(), "a stranger repaid before repayableAt()");
+        assertFalse(handler.earlyRepayAllowed(), "a stranger repaid before the gate");
+        assertFalse(handler.gateMismatch(), "repayableAt() is not min(start + QUALIFY_HOLD, dueAt)");
     }
 
     function _name(bytes32 b) internal pure returns (string memory) {
@@ -536,11 +617,11 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
     function afterInvariant() external view {
         // keep the run honest: the interesting paths must actually be exercised
         assertGt(handler.calls("startCycle") + handler.calls("repay") + handler.calls("withdraw"), 0);
-        bytes32[19] memory names = [
+        bytes32[22] memory names = [
             bytes32("fund"), "setTerms", "setPaused", "setOperator", "rotateFactoryOperator", "reopenLine",
             "closeLine", "startCycle", "startCycleByOperator", "startCycleRefused", "startCycleBlocked", "repay",
             "repayByStranger", "repayPastDue", "repayRefusedEarly", "withdraw", "withdrawWithLoanOpen", "exit",
-            "markDefault"
+            "markDefault", "overWithdrawRefused", "overWithdrawRefusedLoanOpen", "probeAccess"
         ];
         // one line per run: `COUNTS name=n ...`, so the totals can be summed over runs
         string memory line = "COUNTS";
