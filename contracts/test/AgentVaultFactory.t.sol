@@ -80,6 +80,46 @@ contract AgentVaultFactoryTest is Test {
         assertEq(AgentVault(vaultAddr).agentId(), agentId);
     }
 
+    /// @dev An agent mid-loan cannot be adopted: the vault would own a loan it never took, holding none of the USDC.
+    function test_createForExistingAgent_revertsWhileTheAgentHasAnOpenLoan() public {
+        address backer = address(0xBAC4);
+        vm.startPrank(dave);
+        uint256 agentId = registry.register("ipfs://agent-1");
+        pool.requestLine(agentId, 30e6);
+        registry.approve(address(factory), agentId);
+        vm.stopPrank();
+
+        usdc.mint(backer, 100e6);
+        vm.startPrank(backer);
+        usdc.approve(address(pool), type(uint256).max);
+        pool.deposit(100e6);
+        pool.openLine(agentId, 30e6);
+        vm.stopPrank();
+
+        vm.prank(dave);
+        uint256 loanId = pool.borrow(agentId, 20e6, 5 days);
+        assertEq(pool.openLoanOf(agentId), loanId);
+        assertEq(usdc.balanceOf(dave), 20e6); // the principal is in the owner's wallet, not in any vault
+
+        vm.prank(dave);
+        vm.expectRevert(AgentVaultFactory.AgentHasOpenLoan.selector);
+        factory.createForExistingAgent(agentId, 20e6, 3);
+        assertEq(registry.ownerOf(agentId), dave);
+
+        // Once the loan is repaid the same agent is adoptable.
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        usdc.mint(dave, loan.fee);
+        vm.startPrank(dave);
+        usdc.approve(address(pool), loan.principal + loan.fee);
+        pool.repay(loanId);
+        address vaultAddr = factory.createForExistingAgent(agentId, 20e6, 3);
+        vm.stopPrank();
+
+        assertEq(pool.openLoanOf(agentId), 0);
+        assertEq(registry.ownerOf(agentId), vaultAddr);
+        assertEq(AgentVault(vaultAddr).agentId(), agentId);
+    }
+
     function test_createForExistingAgent_revertsWhenCallerDoesNotOwnIt() public {
         vm.prank(dave);
         uint256 agentId = registry.register("ipfs://agent-1");
