@@ -487,8 +487,18 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
             owners[i] = address(uint160(0x5000 + i));
             backers[i] = address(uint160(0xBAC0 + i));
 
-            vm.prank(owners[i]);
-            (address v,) = factory.createWithNewAgent("ipfs://agent", 5e6 + i * 10e6, 1 + i);
+            // Vault 0 comes in through the adopt path, so the invariants cover both ways in; the rest register.
+            address v;
+            if (i == 0) {
+                vm.startPrank(owners[i]);
+                uint256 adopted = registry.register("ipfs://agent-adopted");
+                registry.approve(address(factory), adopted);
+                v = factory.createForExistingAgent(adopted, 5e6, 1);
+                vm.stopPrank();
+            } else {
+                vm.prank(owners[i]);
+                (v,) = factory.createWithNewAgent("ipfs://agent", 5e6 + i * 10e6, 1 + i);
+            }
             vaults[i] = AgentVault(v);
             usdc.mint(v, 2e6); // fee runway
 

@@ -16,12 +16,15 @@ import {AgentVault, IElyrionPoolForVault} from "./AgentVault.sol";
 ///      factory owner cannot repoint a live vault. Vaults read only `operator()` from this contract at run time.
 contract AgentVaultFactory is Ownable2Step {
     address public immutable implementation;
+    /// @dev Read only by the adopt path, to refuse an agent that is mid-loan. Vaults never read it from here.
+    IElyrionPoolForVault public immutable pool;
     address public operator;
 
     event VaultCreated(address indexed vault, address indexed owner, uint256 indexed agentId);
     event OperatorSet(address operator);
 
     error PoolMismatch();
+    error AgentHasOpenLoan();
 
     constructor(
         IElyrionPoolForVault pool_,
@@ -33,6 +36,7 @@ contract AgentVaultFactory is Ownable2Step {
         // The addresses are immutable in every vault, so a mismatch with the pool could never be repaired.
         if (pool_.usdc() != usdc_ || pool_.registry() != registry_) revert PoolMismatch();
         implementation = address(new AgentVault(pool_, registry_, usdc_));
+        pool = pool_;
         operator = operator_;
     }
 
@@ -50,10 +54,16 @@ contract AgentVaultFactory is Ownable2Step {
 
     /// @notice Clones a vault for the caller and pulls their existing agent into it. The caller must have approved
     ///         this factory for `agentId`; a caller who does not own it reverts inside the registry.
+    /// @dev An agent that is mid-loan is refused. The identity is a plain ERC-721 with no transfer hooks and the pool
+    ///      does not stop an agent moving while it owes money, so adopting one would hand the vault a loan it never
+    ///      took and whose USDC went to the previous owner's wallet: `reservedUsdc()` would exceed the balance from
+    ///      the vault's first block, the owner could neither cycle nor exit, and the loan would default on an agent
+    ///      whose score cannot be rebuilt. The owner repays first, then adopts.
     function createForExistingAgent(uint256 agentId, uint256 principal, uint256 termDays)
         external
         returns (address vault)
     {
+        if (pool.openLoanOf(agentId) != 0) revert AgentHasOpenLoan();
         vault = Clones.clone(implementation);
         AgentVault(vault).initialize(msg.sender, agentId, principal, termDays);
         IERC721(address(AgentVault(vault).registry())).safeTransferFrom(msg.sender, vault, agentId);
