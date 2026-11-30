@@ -155,19 +155,30 @@ the pool computes it. The "a vault can always repay" goal is then enforced on-ch
 The vault should also expose how many more cycles the current balance affords, so the site can warn an owner before
 the agent stops rather than after.
 
-### Who may repay, and when — owner, with one correction by the writer
+### Who may repay, and when — owner
 
-Anyone may repay, but not before the loan has been held long enough for the repayment to qualify. The owner may repay
-at any time.
+The owner may repay at any time. Anyone else may repay only from `loan.dueAt`.
 
-The correction: the gate cannot simply be "three days", because the owner may set a term shorter than three days, and
-such a loan would then be unrepayable until after it fell due. The gate is therefore
-`min(loan.start + QUALIFY_HOLD, loan.dueAt)` — the earlier of the qualifying hold and the due date — so every loan is
-always repayable by the time it matters.
+An earlier version of this decision put the gate at `min(loan.start + QUALIFY_HOLD, loan.dueAt)`, reasoning that the
+qualifying-repayment flag was the thing worth protecting. Review of the built contract showed that it is not the only
+thing. `QUALIFY_HOLD` guards the flag, but `ElyScore` also reads `dollarSecondsRepaid`, which credits the time the
+loan was *actually held* and is worth up to 400 of the score's 1000 points. For a 4–7 day term, the hold therefore
+opened a window in which any passer-by could repay and cut the cycle's credit — $50 over 7 days drops from 350
+dollar-days to 150 — while spending the owner's own fee to do it. Elyrion's own operator sits in that same "anyone"
+bucket, which is anti-goal 4 almost word for word: nobody other than the owner should decide what an agent's record
+looks like, and *when a loan is repaid* is part of that record, not just whether it qualified.
 
-This keeps both failure modes closed: the operator going quiet does not strand a loan, because anyone can step in and
-repay once the gate opens; and no passer-by can spend the owner's USDC to end a cycle early and quietly cost the agent
-a qualified repayment.
+So the gate is the due date, for every term. The owner's own repayment is unrestricted, as before.
+
+The consequences, checked against the deployed pool:
+
+- Terms of 1–3 days are unaffected: `min(start + QUALIFY_HOLD, dueAt)` was already `dueAt` for them. The rule now has
+  no second branch, and `QUALIFY_HOLD` no longer appears in the vault at all.
+- The absent-operator rescue survives. `ElyrionPool.markDefault` requires `block.timestamp > dueAt + GRACE`, and
+  `GRACE` is one day, so `[dueAt, dueAt + 1 day]` is a full day of permissionless repayment before a default is even
+  possible. An operator that goes quiet still cannot strand a loan.
+- A term of 3 days or more that reaches its due date has been held at least `QUALIFY_HOLD`, so the later gate can only
+  ever help the qualified-repayment flag, never hurt it.
 
 ### The borrowed USDC is only held — owner
 

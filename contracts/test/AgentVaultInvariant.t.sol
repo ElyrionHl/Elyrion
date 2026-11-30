@@ -53,7 +53,7 @@ contract VaultHandler is Test {
     bool public earlyRepayAllowed; // a stranger repaid before repayableAt()
     bool public startedWithoutRunway; // a cycle started although free USDC did not cover its fee
     bool public overWithdrew; // withdrawUsdc paid out more than freeUsdc()
-    bool public gateMismatch; // repayableAt() differs from min(start + QUALIFY_HOLD, dueAt) read from the pool
+    bool public gateMismatch; // repayableAt() differs from the loan's dueAt read from the pool
     bool public unauthorizedOwnerCall; // a non-owner got an owner-only entry point through
     bool public startFailed; // an authorised, fundable startCycle reverted
     bool public unauthorizedStart; // someone neither owner nor operator started a cycle
@@ -285,10 +285,9 @@ contract VaultHandler is Test {
         uint256 owed = vault.reservedUsdc();
         bool owner_ = who % 2 == 0;
         address caller = owner_ ? vaultOwners[v] : stranger;
-        // The gate is computed here from the pool's own loan, never by asking the vault what it thinks it is.
+        // The gate is read here from the pool's own loan, never by asking the vault what it thinks it is.
         ElyrionPool.Loan memory loan = pool.getLoan(loanId);
-        uint256 gate = loan.start + pool.QUALIFY_HOLD();
-        if (loan.dueAt < gate) gate = loan.dueAt;
+        uint256 gate = loan.dueAt;
         if (vault.repayableAt() != gate) gateMismatch = true;
         bool early = block.timestamp < gate;
         uint256 dueAt = loan.dueAt;
@@ -612,10 +611,11 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
         assertFalse(handler.unauthorizedStart(), "a cycle was started by someone who is neither owner nor operator");
     }
 
-    /// @dev The gate that keeps a passer-by from ending a cycle before it qualifies.
+    /// @dev The gate that keeps a passer-by from ending a cycle the owner chose: nobody but the owner repays before
+    ///      the loan's due date.
     function invariant_aStrangerCannotRepayBeforeTheGate() public view {
         assertFalse(handler.earlyRepayAllowed(), "a stranger repaid before the gate");
-        assertFalse(handler.gateMismatch(), "repayableAt() is not min(start + QUALIFY_HOLD, dueAt)");
+        assertFalse(handler.gateMismatch(), "repayableAt() is not the loan's dueAt");
     }
 
     function _name(bytes32 b) internal pure returns (string memory) {

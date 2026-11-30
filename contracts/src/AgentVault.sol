@@ -24,7 +24,6 @@ interface IElyrionPoolForVault {
     function openLoanOf(uint256 agentId) external view returns (uint256);
     function borrow(uint256 agentId, uint256 amount, uint256 term) external returns (uint256 loanId);
     function getLoan(uint256 loanId) external view returns (PoolLoan memory);
-    function QUALIFY_HOLD() external view returns (uint256);
     function repay(uint256 loanId) external;
 }
 
@@ -176,30 +175,34 @@ contract AgentVault is IERC721Receiver {
     }
 
     /// @notice Repays the open loan from the vault's own USDC; the caller pays nothing and needs no allowance. The
-    ///         owner may repay at any time. Anyone else may only from `repayableAt()`: early enough that an absent
-    ///         operator cannot push the loan into a permanent default, late enough that a passer-by cannot end a cycle
-    ///         before it qualifies. Never consults the pause, which only ever limits the operator.
+    ///         owner may repay at any time. Anyone else may only from `repayableAt()`, which is the loan's due date:
+    ///         late enough that no passer-by can shorten the cycle the owner chose, early enough that an absent
+    ///         operator cannot push the loan into a permanent default. Never consults the pause, which only ever
+    ///         limits the operator.
     function repayCycle() external {
         uint256 loanId = pool.openLoanOf(agentId);
         if (loanId == 0) revert NoOpenCycle();
         PoolLoan memory loan = pool.getLoan(loanId);
-        if (msg.sender != owner && block.timestamp < _gate(loan)) revert RepayTooEarly();
+        if (msg.sender != owner && block.timestamp < loan.dueAt) revert RepayTooEarly();
         // Exactly what the pool will pull, then back to zero once it has.
         usdc.forceApprove(address(pool), loan.principal + loan.fee);
         pool.repay(loanId);
         emit CycleRepaid(loanId);
     }
 
-    /// @notice When anyone may repay the open loan: the earlier of the qualifying hold and the due date, so a term
-    ///         shorter than the hold is still repayable before it falls due. 0 when no loan is open.
+    /// @notice When anyone may repay the open loan: its due date. 0 when no loan is open.
+    /// @dev The gate is the due date and not the pool's `QUALIFY_HOLD`, because the hold only protects the qualified
+    ///      -repayment flag. `dollarSecondsRepaid`, which `ElyScore` turns into up to 400 of 1000 points, credits the
+    ///      time the loan was actually held, so a repayment at the hold still cuts the cycle's credit — a $50 loan
+    ///      over 7 days falls from 350 dollar-days to 150 — while spending the owner's own fee to do it. Deciding
+    ///      when a cycle ends is the owner's alone, and at the due date it is no longer a decision.
+    ///      This does not strand a loan: `ElyrionPool.markDefault` needs `block.timestamp > dueAt + GRACE`, and
+    ///      `GRACE` is a day, so `[dueAt, dueAt + 1 day]` is a full day in which anyone may rescue a loan an absent
+    ///      operator left open.
     function repayableAt() public view returns (uint256) {
         uint256 loanId = pool.openLoanOf(agentId);
         if (loanId == 0) return 0;
-        return _gate(pool.getLoan(loanId));
-    }
-
-    function _gate(PoolLoan memory loan) private view returns (uint256) {
-        return Math.min(loan.start + pool.QUALIFY_HOLD(), loan.dueAt);
+        return pool.getLoan(loanId).dueAt;
     }
 
     /// @notice The fee the pool will charge for `amount` over `term` seconds. Same formula and rounding as

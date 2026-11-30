@@ -345,19 +345,66 @@ contract AgentVaultTest is Test {
         assertEq(vault.repayableAt(), 0);
     }
 
-    function test_repayableAt_isTheQualifyingHoldForANormalTerm() public {
+    function test_repayableAt_isTheDueDateForALongTerm() public {
         uint256 loanId = _openCycle(5);
         ElyrionPool.Loan memory loan = pool.getLoan(loanId);
-        assertEq(vault.repayableAt(), loan.start + pool.QUALIFY_HOLD());
-        assertLt(vault.repayableAt(), loan.dueAt);
+        assertEq(vault.repayableAt(), loan.dueAt);
+        // the qualifying hold falls earlier and is deliberately not the gate
+        assertGt(vault.repayableAt(), loan.start + pool.QUALIFY_HOLD());
     }
 
-    function test_repayableAt_fallsBackToDueDateForAShortTerm() public {
+    /// @dev A term shorter than `QUALIFY_HOLD` gated at its due date before this change too; the point of the test is
+    ///      now that every term gates there, short and long alike, so the rule has no second branch.
+    function test_repayableAt_isTheDueDateForAShortTermToo() public {
         uint256 loanId = _openCycle(2);
         ElyrionPool.Loan memory loan = pool.getLoan(loanId);
         assertLt(loan.term, pool.QUALIFY_HOLD());
         assertEq(vault.repayableAt(), loan.dueAt);
         assertLt(vault.repayableAt(), loan.start + pool.QUALIFY_HOLD());
+    }
+
+    /// @dev The regression this change closes: a passer-by could repay at the qualifying hold and cut the cycle's
+    ///      dollar-seconds, spending the owner's fee. The owner's own repayment at that moment is still allowed.
+    function test_repayCycle_strangerIsRefusedAtTheQualifyingHoldAndAllowedAtDueAt() public {
+        uint256 loanId = _openCycle(7);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+
+        vm.warp(loan.start + pool.QUALIFY_HOLD());
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.RepayTooEarly.selector);
+        vault.repayCycle();
+        // one second before the due date is still too early
+        vm.warp(loan.dueAt - 1);
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.RepayTooEarly.selector);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), loanId);
+
+        vm.warp(loan.dueAt);
+        vm.prank(carol);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+        // the full term was credited, not the three days the old gate would have allowed
+        (, uint256 dollarSeconds, uint256 qualified,,) = pool.stats(vault.agentId());
+        assertEq(dollarSeconds, 20e6 * 7 days);
+        assertEq(qualified, 1);
+    }
+
+    /// @dev The rescue window the new gate must not close: markDefault needs dueAt + GRACE to have passed, so the
+    ///      whole of [dueAt, dueAt + GRACE] is permissionless repayment.
+    function test_repayCycle_theRescueWindowIsAFullDay() public {
+        uint256 loanId = _openCycle(7);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        assertEq(pool.GRACE(), 1 days);
+        assertEq(vault.repayableAt(), loan.dueAt);
+
+        vm.warp(loan.dueAt + pool.GRACE());
+        // still too early for a default, and a stranger can still repay
+        vm.expectRevert(ElyrionPool.NotDue.selector);
+        pool.markDefault(loanId);
+        vm.prank(carol);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
     }
 
     function test_repayCycle_revertsBeforeTheGateForAStranger() public {
