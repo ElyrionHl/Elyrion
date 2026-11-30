@@ -82,6 +82,7 @@ contract AgentVault is IERC721Receiver {
     event OperatorPausedSet(bool paused);
     event CycleStarted(uint256 indexed loanId, uint256 principal, uint256 termDays);
     event CycleRepaid(uint256 indexed loanId);
+    event AgentWithdrawn(address indexed to);
     event Exited(address indexed to);
 
     error AlreadyInitialized();
@@ -228,9 +229,25 @@ contract AgentVault is IERC721Receiver {
         usdc.safeTransfer(to, amount);
     }
 
+    /// @notice Owner takes the agent NFT out and nothing else: no USDC moves, no line is touched. This is the path
+    ///         that does not depend on the token, so a USDC that pauses, blacklists or otherwise refuses a transfer
+    ///         cannot trap the agent in the vault. It pauses the operator, because an agent the vault no longer owns
+    ///         cannot borrow and the operator has no business trying. Reverts while a loan is open, as `exit` does.
+    /// @dev `exit` remains the convenience; this is the one that must never fail for a reason outside the vault.
+    function withdrawAgent(address to) external onlyOwner {
+        uint256 id = agentId;
+        if (pool.openLoanOf(id) != 0) revert LoanOpen();
+        operatorPaused = true;
+        emit OperatorPausedSet(true);
+        IERC721(address(registry)).safeTransferFrom(address(this), to, id);
+        emit AgentWithdrawn(to);
+    }
+
     /// @notice Owner leaves in one call: switches the operator off, closes the agent's line if one exists, sends every
     ///         USDC and the agent NFT to `to`. Reverts while a loan is open, because the USDC is owed. A defaulted
     ///         agent has no line (the pool deleted it), so the close is skipped rather than assumed.
+    /// @dev The USDC sweep and the agent's release are one transaction here. If the token refuses the transfer this
+    ///      call reverts with it, which is why `withdrawAgent` and `withdrawUsdc` exist as separate paths.
     function exit(address to) external onlyOwner {
         uint256 id = agentId;
         if (pool.openLoanOf(id) != 0) revert LoanOpen();
@@ -238,7 +255,8 @@ contract AgentVault is IERC721Receiver {
         emit OperatorPausedSet(true);
         (address backer,,) = pool.lines(id);
         if (backer != address(0)) pool.closeLine(id);
-        usdc.safeTransfer(to, usdc.balanceOf(address(this)));
+        uint256 bal = usdc.balanceOf(address(this));
+        if (bal > 0) usdc.safeTransfer(to, bal);
         IERC721(address(registry)).safeTransferFrom(address(this), to, id);
         emit Exited(to);
     }

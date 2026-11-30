@@ -357,7 +357,7 @@ contract VaultHandler is Test {
             : callerSeed % 3 == 1 ? factory.operator() : vaultOwners[(v + 1) % vaults.length];
         uint256 free = vault.freeUsdc();
         bool ok;
-        for (uint256 i; i < 7; i++) {
+        for (uint256 i; i < 8; i++) {
             vm.prank(caller);
             if (i == 0) {
                 try vault.withdrawUsdc(free > 0 ? 1 : 0, caller) {
@@ -383,8 +383,12 @@ contract VaultHandler is Test {
                 try vault.requestLine(5e6) {
                     ok = true;
                 } catch {}
-            } else {
+            } else if (i == 6) {
                 try vault.closeLine() {
+                    ok = true;
+                } catch {}
+            } else {
+                try vault.withdrawAgent(caller) {
                     ok = true;
                 } catch {}
             }
