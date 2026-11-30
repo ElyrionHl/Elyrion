@@ -25,6 +25,7 @@ contract AgentVaultFactory is Ownable2Step {
 
     error PoolMismatch();
     error AgentHasOpenLoan();
+    error RenounceDisabled();
 
     constructor(
         IElyrionPoolForVault pool_,
@@ -70,9 +71,17 @@ contract AgentVaultFactory is Ownable2Step {
         emit VaultCreated(vault, msg.sender, agentId);
     }
 
-    /// @notice Points every vault that has not set its own operator at `newOperator`.
+    /// @notice Points every vault that has not set its own operator at `newOperator`. Setting it to the zero address
+    ///         is the global emergency stop: every vault that follows the factory then has no operator at all, while
+    ///         its owner keeps every one of their own calls.
     function setOperator(address newOperator) external onlyOwner {
         operator = newOperator;
         emit OperatorSet(newOperator);
+    }
+
+    /// @notice Disabled, following `ElyrionPool`'s own precedent. An ownerless factory could never rotate the
+    ///         operator key again and could never reach the emergency stop, and both are named in the design.
+    function renounceOwnership() public pure override {
+        revert RenounceDisabled();
     }
 }

@@ -138,6 +138,7 @@ contract AgentVault is IERC721Receiver {
     error TermOutOfBounds();
     error AgentAlreadySet();
     error UnexpectedNft();
+    error ZeroAddress();
 
     constructor(IElyrionPoolForVault pool_, IAgentRegistry registry_, IERC20 usdc_) {
         pool = pool_;
@@ -233,8 +234,8 @@ contract AgentVault is IERC721Receiver {
     /// @notice When anyone may repay the open loan: its due date. 0 when no loan is open.
     /// @dev The gate is the due date and not the pool's `QUALIFY_HOLD`, because the hold only protects the qualified
     ///      -repayment flag. `dollarSecondsRepaid`, which `ElyScore` turns into up to 400 of 1000 points, credits the
-    ///      time the loan was actually held, so a repayment at the hold still cuts the cycle's credit — a $50 loan
-    ///      over 7 days falls from 350 dollar-days to 150 — while spending the owner's own fee to do it. Deciding
+    ///      time the loan was actually held, so a repayment at the hold still cuts the cycle's credit (a $50 loan
+    ///      over 7 days falls from 350 dollar-days to 150) while spending the owner's own fee to do it. Deciding
     ///      when a cycle ends is the owner's alone, and at the due date it is no longer a decision.
     ///      This does not strand a loan: `ElyrionPool.markDefault` needs `block.timestamp > dueAt + GRACE`, and
     ///      `GRACE` is a day, so `[dueAt, dueAt + 1 day]` is a full day in which anyone may rescue a loan an absent
@@ -267,7 +268,10 @@ contract AgentVault is IERC721Receiver {
     }
 
     /// @notice Owner takes USDC out to an address of their choosing, never below what the open loan reserves.
+    /// @dev `to` is checked against the zero address here: `SafeERC20.safeTransfer` does not check it, and whether a
+    ///      transfer to zero reverts or silently burns is the token's decision. This token is an unknown.
     function withdrawUsdc(uint256 amount, address to) external onlyOwner {
+        if (to == address(0)) revert ZeroAddress();
         if (amount > freeUsdc()) revert ExceedsFreeUsdc();
         usdc.safeTransfer(to, amount);
     }
@@ -278,6 +282,7 @@ contract AgentVault is IERC721Receiver {
     ///         cannot borrow and the operator has no business trying. Reverts while a loan is open, as `exit` does.
     /// @dev `exit` remains the convenience; this is the one that must never fail for a reason outside the vault.
     function withdrawAgent(address to) external onlyOwner {
+        if (to == address(0)) revert ZeroAddress();
         uint256 id = agentId;
         if (pool.openLoanOf(id) != 0) revert LoanOpen();
         operatorPaused = true;
@@ -292,6 +297,7 @@ contract AgentVault is IERC721Receiver {
     /// @dev The USDC sweep and the agent's release are one transaction here. If the token refuses the transfer this
     ///      call reverts with it, which is why `withdrawAgent` and `withdrawUsdc` exist as separate paths.
     function exit(address to) external onlyOwner {
+        if (to == address(0)) revert ZeroAddress();
         uint256 id = agentId;
         if (pool.openLoanOf(id) != 0) revert LoanOpen();
         operatorPaused = true;
@@ -305,8 +311,12 @@ contract AgentVault is IERC721Receiver {
     }
 
     /// @notice How many more cycles of the current terms the free USDC pays the fee for.
+    /// @dev 0 when the fee is 0, which is the uninitialised implementation contract: its `principal` and `termDays`
+    ///      are both 0, and the implementation is a public address that anything enumerating vaults will read.
     function cyclesAffordable() external view returns (uint256) {
-        return freeUsdc() / feeFor(principal, termDays * 1 days);
+        uint256 fee = feeFor(principal, termDays * 1 days);
+        if (fee == 0) return 0;
+        return freeUsdc() / fee;
     }
 
     function _setTerms(uint256 principal_, uint256 termDays_) private {

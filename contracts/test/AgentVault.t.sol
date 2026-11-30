@@ -571,6 +571,136 @@ contract AgentVaultTest is Test {
         assertEq(usdc.balanceOf(address(vault)), 5e6);
     }
 
+    // ---------------------------------------------------------------- events
+
+    /// @dev The events are the only thing the operator runner, an indexer and the site can see. `CycleStarted`
+    ///      carries `termDays` in days while the pool's own `Borrowed` carries seconds, so both are pinned here.
+    function test_startCycle_emitsCycleStartedWithTheTermInDays() public {
+        vm.prank(dave);
+        vault.setTerms(20e6, 5);
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit AgentVault.CycleStarted(1, 20e6, 5);
+        vm.prank(operator);
+        uint256 loanId = vault.startCycle();
+
+        assertEq(loanId, 1);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        assertEq(loan.term, 5 days, "the pool stores the term in seconds");
+        assertEq(loan.term / 1 days, 5, "the event's termDays is days, not seconds");
+    }
+
+    function test_setTerms_emitsTermsSet() public {
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.TermsSet(25e6, 4);
+        vm.prank(dave);
+        vault.setTerms(25e6, 4);
+    }
+
+    function test_setOperator_emitsOperatorOverrideSet() public {
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.OperatorOverrideSet(custom);
+        vm.prank(dave);
+        vault.setOperator(custom);
+
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.OperatorOverrideSet(address(0));
+        vm.prank(dave);
+        vault.setOperator(address(0));
+    }
+
+    function test_setPaused_emitsOperatorPausedSet() public {
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.OperatorPausedSet(true);
+        vm.prank(dave);
+        vault.setPaused(true);
+
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.OperatorPausedSet(false);
+        vm.prank(dave);
+        vault.setPaused(false);
+    }
+
+    function test_exit_emitsOperatorPausedSetAndExited() public {
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.OperatorPausedSet(true);
+        vm.expectEmit(true, false, false, false, address(vault));
+        emit AgentVault.Exited(dave);
+        vm.prank(dave);
+        vault.exit(dave);
+    }
+
+    function test_withdrawAgent_emitsOperatorPausedSetAndAgentWithdrawn() public {
+        vm.expectEmit(false, false, false, true, address(vault));
+        emit AgentVault.OperatorPausedSet(true);
+        vm.expectEmit(true, false, false, false, address(vault));
+        emit AgentVault.AgentWithdrawn(dave);
+        vm.prank(dave);
+        vault.withdrawAgent(dave);
+    }
+
+    // ---------------------------------------------------------------- the emergency stop
+
+    /// @dev Setting the factory's operator to the zero address stops every vault that follows the factory at once,
+    ///      and takes nothing away from an owner.
+    function test_factoryOperatorZeroStopsEveryVaultButNotItsOwner() public {
+        vm.prank(carol);
+        (address other,) = factory.createWithNewAgent("ipfs://agent-2", 20e6, 3);
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+
+        vm.prank(owner);
+        factory.setOperator(address(0));
+        assertEq(factory.operator(), address(0));
+        assertEq(vault.operator(), address(0));
+        assertEq(AgentVault(other).operator(), address(0));
+
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOperator.selector);
+        vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+
+        vm.prank(dave);
+        uint256 loanId = vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), loanId);
+        // and the owner's other calls are untouched
+        vm.prank(dave);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    // ---------------------------------------------------------------- zero-address destinations
+
+    /// @dev `SafeERC20.safeTransfer` does not check `to`, and whether a token reverts on a transfer to zero is the
+    ///      token's own decision, so every destination is checked here instead.
+    function test_zeroAddressDestinationsAreRefused() public {
+        uint256 id = vault.agentId();
+        usdc.mint(address(vault), 5e6);
+        vm.startPrank(dave);
+        vm.expectRevert(AgentVault.ZeroAddress.selector);
+        vault.withdrawUsdc(1e6, address(0));
+        vm.expectRevert(AgentVault.ZeroAddress.selector);
+        vault.withdrawAgent(address(0));
+        vm.expectRevert(AgentVault.ZeroAddress.selector);
+        vault.exit(address(0));
+        vm.stopPrank();
+
+        assertEq(usdc.balanceOf(address(vault)), 5e6);
+        assertEq(registry.ownerOf(id), address(vault));
+        assertFalse(vault.operatorPaused());
+    }
+
+    function test_cyclesAffordable_isZeroOnTheUninitialisedImplementation() public view {
+        AgentVault impl = AgentVault(factory.implementation());
+        assertEq(impl.principal(), 0);
+        assertEq(impl.termDays(), 0);
+        assertEq(impl.feeFor(0, 0), 0);
+        // no division by zero on a public address anything enumerating vaults will read
+        assertEq(impl.cyclesAffordable(), 0);
+    }
+
     // ---------------------------------------------------------------- setAgentURI
 
     function test_setAgentURI_ownerCanUpdateTheMetadata() public {

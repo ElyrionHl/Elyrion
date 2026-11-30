@@ -274,6 +274,32 @@ contract AgentVaultFactoryTest is Test {
         assertEq(factory.operator(), erin);
     }
 
+    /// @dev An ownerless factory could never rotate the operator key again, nor reach the emergency stop.
+    function test_renounceOwnership_isDisabled() public {
+        vm.prank(owner);
+        vm.expectRevert(AgentVaultFactory.RenounceDisabled.selector);
+        factory.renounceOwnership();
+        assertEq(factory.owner(), owner);
+    }
+
+    function test_factorySetOperator_zeroIsTheEmergencyStop() public {
+        vm.prank(dave);
+        (address a,) = factory.createWithNewAgent("ipfs://agent-1", 20e6, 3);
+        vm.prank(erin);
+        (address b,) = factory.createWithNewAgent("ipfs://agent-2", 20e6, 3);
+
+        vm.prank(owner);
+        factory.setOperator(address(0));
+        assertEq(factory.operator(), address(0));
+        assertEq(AgentVault(a).operator(), address(0));
+        assertEq(AgentVault(b).operator(), address(0));
+
+        // An owner can still appoint their own operator, so the stop cannot trap anybody.
+        vm.prank(dave);
+        AgentVault(a).setOperator(carol);
+        assertEq(AgentVault(a).operator(), carol);
+    }
+
     function test_factorySetOperator_movesEveryVaultAtOnce() public {
         vm.prank(dave);
         (address a,) = factory.createWithNewAgent("ipfs://agent-1", 20e6, 3);
