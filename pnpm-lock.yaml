@@ -46,7 +46,7 @@ importers:
   packages/agents:
     dependencies:
       '@elyrion/sdk':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../sdk
     devDependencies:
       '@types/node':

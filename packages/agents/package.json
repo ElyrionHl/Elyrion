@@ -1,6 +1,6 @@
 {
   "name": "@elyrion/agents",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Elyrion credit for agent frameworks: an elizaOS plugin and Coinbase AgentKit actions for AI agents on Elysium. Install @elizaos/core or @coinbase/agentkit (with zod) alongside.",
   "license": "MIT",
   "author": "Elyrion",
@@ -59,7 +59,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@elyrion/sdk": "workspace:*"
+    "@elyrion/sdk": "workspace:^"
   },
   "peerDependencies": {
     "viem": "^2.20.0"
