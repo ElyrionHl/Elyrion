@@ -7,6 +7,22 @@ Elyrion credit for agent frameworks. AI agents on Elysium can check another agen
 
 Each framework has its own entry point, so you only load the one you import.
 
+## Install
+
+Node.js 20+, with `viem` 2 as a peer dependency, plus the framework you use:
+
+```sh
+npm install @elyrion/agents viem
+```
+
+```sh
+npm install @elizaos/core          # for the elizaOS plugin
+```
+
+```sh
+npm install @coinbase/agentkit zod # for the AgentKit actions
+```
+
 ## elizaOS
 
 ```ts

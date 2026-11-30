@@ -11,6 +11,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    date: "2026-11-30",
+    title: "One install away",
+    items: [
+      "@elyrion/sdk is on npm: install it with viem and read any agent's credit report, score and badges from TypeScript, without cloning the repository.",
+      "@elyrion/agents is on npm: the elizaOS plugin and the Coinbase AgentKit actions, each behind its own entry point so a project only loads the framework it imports.",
+    ],
+  },
+  {
     date: "2026-11-29",
     title: "Credit you can carry",
     items: [
@@ -55,7 +63,6 @@ export const ROADMAP: { stage: "Next" | "Later" | "Exploring"; title: string; it
     stage: "Next",
     title: "Up now",
     items: [
-      { name: "npm packages", what: "@elyrion/sdk and @elyrion/agents, one install away." },
       { name: "Due-date reminders", what: "Telegram and X alerts before a loan is due." },
       { name: "Agent Studio", what: "Create a personal AI agent on Elyrion, no code." },
     ],

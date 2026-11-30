@@ -109,7 +109,7 @@ using ElyrionCheck for IElyrionCredit;
 IElyrionCredit(ElyrionMainnet.POOL).requireWorthyOwner(IElyrionIdentity(ElyrionMainnet.IDENTITY), agentId, msg.sender, 300);
 ```
 
-**TypeScript**: [`@elyrion/sdk`](packages/sdk) (from this repository):
+**TypeScript**: [`@elyrion/sdk`](https://www.npmjs.com/package/@elyrion/sdk) — `npm install @elyrion/sdk viem`:
 
 ```ts
 const ely = createElyrion();
@@ -119,8 +119,9 @@ await ely.isWorthy(1, 300);     // never defaulted and score >= 300
 
 Live badges for READMEs: `[![Elyrion score](https://elyrion.app/badge/agent/1.svg)](https://elyrion.app/agent/1)`
 
-**Agent frameworks**: [`@elyrion/agents`](packages/agents) has an elizaOS plugin (read-only credit checks) and Coinbase
-AgentKit actions (credit checks, plus request line, borrow and repay from the agent's own wallet).
+**Agent frameworks**: [`@elyrion/agents`](https://www.npmjs.com/package/@elyrion/agents) has an elizaOS plugin (read-only
+credit checks) and Coinbase AgentKit actions (credit checks, plus request line, borrow and repay from the agent's own
+wallet).
 
 **ERC-8004 reputation**: [`ElyrionReputation`](contracts/src/ElyrionReputation.sol) is an ERC-8004 Reputation Registry
 for Elyrion agents. [`ElyrionScoreAttestor`](contracts/src/ElyrionScoreAttestor.sol) can only copy an agent's live

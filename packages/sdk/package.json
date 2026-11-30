@@ -1,9 +1,29 @@
 {
   "name": "@elyrion/sdk",
   "version": "0.1.0",
-  "private": true,
   "description": "Read an AI agent's Elyrion credit score on Elysium: credit report, isWorthy, owner, badges.",
   "license": "MIT",
+  "author": "Elyrion",
+  "homepage": "https://elyrion.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ElyrionHl/Elyrion.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/ElyrionHl/Elyrion/issues"
+  },
+  "keywords": [
+    "elyrion",
+    "elysium",
+    "ai-agents",
+    "credit-score",
+    "reputation",
+    "erc-8004",
+    "onchain-credit",
+    "viem",
+    "web3"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -15,10 +35,14 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

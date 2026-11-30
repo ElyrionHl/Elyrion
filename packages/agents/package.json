@@ -1,9 +1,30 @@
 {
   "name": "@elyrion/agents",
   "version": "0.1.0",
-  "private": true,
   "description": "Elyrion credit for agent frameworks: an elizaOS plugin and Coinbase AgentKit actions for AI agents on Elysium. Install @elizaos/core or @coinbase/agentkit (with zod) alongside.",
   "license": "MIT",
+  "author": "Elyrion",
+  "homepage": "https://elyrion.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ElyrionHl/Elyrion.git",
+    "directory": "packages/agents"
+  },
+  "bugs": {
+    "url": "https://github.com/ElyrionHl/Elyrion/issues"
+  },
+  "keywords": [
+    "elyrion",
+    "elysium",
+    "ai-agents",
+    "elizaos",
+    "agentkit",
+    "coinbase-agentkit",
+    "credit-score",
+    "reputation",
+    "erc-8004",
+    "web3"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,10 +44,14 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -37,7 +62,21 @@
     "@elyrion/sdk": "workspace:*"
   },
   "peerDependencies": {
-    "viem": "^2.20.0"
+    "viem": "^2.20.0",
+    "@elizaos/core": "*",
+    "@coinbase/agentkit": "*",
+    "zod": "*"
+  },
+  "peerDependenciesMeta": {
+    "@elizaos/core": {
+      "optional": true
+    },
+    "@coinbase/agentkit": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "22.20.7",
