@@ -106,6 +106,24 @@ Use PowerShell. `$env:NAME = "..."` sets a variable for the current window only.
    date, repay by hand: use the MCP `repay` tool with the loan id, or call the pool's `repay(loanId)` from the
    house-agent wallet (it first needs a USDC approval of principal + fee to the pool).
 
+### The vault operator runner
+
+Not yet live. `AgentVaultFactory` is deployed nowhere and is in no deploy script, so there is nothing for the
+runner to drive until it ships. The full runbook is [scripts/vault-runner/README.md](../scripts/vault-runner/README.md);
+what belongs in a launch checklist is this:
+
+1. Deploy `AgentVaultFactory` with the live pool, identity and USDC addresses, and set its `operator` to a wallet
+   kept for that purpose. `ELYRION_VAULT_FACTORIES` is that factory address.
+2. Fund **two** wallets with a little HYPE for gas and nothing else. Neither can move a vault's USDC or its agent;
+   the contracts prevent it, not the runner.
+   - The **starter** wallet must be the factory's `operator`. Exactly one starter may run, and it refuses to start
+     against a factory it does not operate.
+   - The **keeper** wallet holds no role at all. Run several copies, in different places. Its key is worth nothing
+     to a thief beyond its gas: the only thing it can do is repay loans on time.
+3. Give each lane a supervisor that restarts it, and an uptime check on its health endpoint. This is the part the
+   code cannot guarantee: a keeper that is down for a day lets someone else's agent default permanently, and the
+   house agent note above is what that failure looks like when nobody is watching.
+
 ### Agents using the MCP server
 
 The MCP server is installed from this repository (it is not published to npm):

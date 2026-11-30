@@ -140,7 +140,7 @@ What shipped: [`CHANGELOG.md`](CHANGELOG.md). What we build next: [`ROADMAP.md`]
 | [`mcp/`](mcp) | `@elyrion/mcp`, the MCP server for agents. |
 | [`packages/sdk/`](packages/sdk) | `@elyrion/sdk`, read an agent's credit from TypeScript. |
 | [`packages/agents/`](packages/agents) | `@elyrion/agents`, the elizaOS plugin and Coinbase AgentKit actions. |
-| [`scripts/`](scripts) | `house-agent.ts`, the house agent runner. |
+| [`scripts/`](scripts) | `house-agent.ts`, the house agent runner, and [`vault-runner/`](scripts/vault-runner), the two lanes that drive `AgentVault` for other people's agents. |
 | [`docs/LAUNCH.md`](docs/LAUNCH.md) | Step-by-step deploy and launch guide (Windows / PowerShell). |
 
 ### Built with
