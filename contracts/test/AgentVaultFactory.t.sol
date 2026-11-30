@@ -33,6 +33,22 @@ contract AgentVaultFactoryTest is Test {
         );
     }
 
+    function test_constructor_revertsWhenUsdcDiffersFromThePool() public {
+        address otherUsdc = address(new MockUSDC());
+        vm.expectRevert(AgentVaultFactory.PoolMismatch.selector);
+        new AgentVaultFactory(
+            IElyrionPoolForVault(address(pool)), IAgentRegistry(address(registry)), IERC20(otherUsdc), operator, owner
+        );
+    }
+
+    function test_constructor_revertsWhenRegistryDiffersFromThePool() public {
+        address otherRegistry = address(new ElyrionIdentity());
+        vm.expectRevert(AgentVaultFactory.PoolMismatch.selector);
+        new AgentVaultFactory(
+            IElyrionPoolForVault(address(pool)), IAgentRegistry(otherRegistry), IERC20(address(usdc)), operator, owner
+        );
+    }
+
     function test_createWithNewAgent_vaultOwnsTheAgent() public {
         vm.prank(dave);
         (address vaultAddr, uint256 agentId) = factory.createWithNewAgent("ipfs://agent-1", 100e6, 30);

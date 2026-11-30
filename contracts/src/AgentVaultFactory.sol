@@ -20,6 +20,8 @@ contract AgentVaultFactory is Ownable2Step {
 
     event VaultCreated(address indexed vault, address indexed owner, uint256 indexed agentId);
 
+    error PoolMismatch();
+
     constructor(
         IElyrionPoolForVault pool_,
         IAgentRegistry registry_,
@@ -27,6 +29,8 @@ contract AgentVaultFactory is Ownable2Step {
         address operator_,
         address owner_
     ) Ownable(owner_) {
+        // The addresses are immutable in every vault, so a mismatch with the pool could never be repaired.
+        if (pool_.usdc() != usdc_ || pool_.registry() != registry_) revert PoolMismatch();
         implementation = address(new AgentVault(pool_, registry_, usdc_));
         operator = operator_;
     }
