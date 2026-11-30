@@ -3,6 +3,7 @@ pragma solidity 0.8.26;
 
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import {IAgentRegistry} from "./interfaces/IAgentRegistry.sol";
 import {AgentVaultFactory} from "./AgentVaultFactory.sol";
@@ -21,6 +22,8 @@ interface IElyrionPoolForVault {
     function openLoanOf(uint256 agentId) external view returns (uint256);
     function borrow(uint256 agentId, uint256 amount, uint256 term) external returns (uint256 loanId);
     function getLoan(uint256 loanId) external view returns (PoolLoan memory);
+    function QUALIFY_HOLD() external view returns (uint256);
+    function repay(uint256 loanId) external;
 }
 
 /// @notice Mirrors `ElyrionPool.Loan` field for field. `status` is the pool's `LoanStatus` enum (0 = Open).
@@ -50,6 +53,8 @@ interface IAgentRegistrar {
 ///      has no setter for them and does not read them from the factory. It handles USDC only and never holds or
 ///      stakes $ELYR.
 contract AgentVault is IERC721Receiver {
+    using SafeERC20 for IERC20;
+
     IElyrionPoolForVault public immutable pool;
     IAgentRegistry public immutable registry;
     IERC20 public immutable usdc;
@@ -74,6 +79,7 @@ contract AgentVault is IERC721Receiver {
     event OperatorOverrideSet(address operatorOverride);
     event OperatorPausedSet(bool paused);
     event CycleStarted(uint256 indexed loanId, uint256 principal, uint256 termDays);
+    event CycleRepaid(uint256 indexed loanId);
 
     error AlreadyInitialized();
     error NotFactory();
@@ -81,6 +87,8 @@ contract AgentVault is IERC721Receiver {
     error NotOperator();
     error FeeRunwayShort();
     error CycleAlreadyOpen();
+    error NoOpenCycle();
+    error RepayTooEarly();
     error PrincipalOutOfBounds();
     error TermOutOfBounds();
     error AgentAlreadySet();
@@ -159,6 +167,33 @@ contract AgentVault is IERC721Receiver {
         if (freeUsdc() < feeFor(principal_, termDays_ * 1 days)) revert FeeRunwayShort();
         loanId = pool.borrow(agentId, principal_, termDays_ * 1 days);
         emit CycleStarted(loanId, principal_, termDays_);
+    }
+
+    /// @notice Repays the open loan from the vault's own USDC; the caller pays nothing and needs no allowance. The
+    ///         owner may repay at any time. Anyone else may only from `repayableAt()`: early enough that an absent
+    ///         operator cannot push the loan into a permanent default, late enough that a passer-by cannot end a cycle
+    ///         before it qualifies. Never consults the pause, which only ever limits the operator.
+    function repayCycle() external {
+        uint256 loanId = pool.openLoanOf(agentId);
+        if (loanId == 0) revert NoOpenCycle();
+        PoolLoan memory loan = pool.getLoan(loanId);
+        if (msg.sender != owner && block.timestamp < _gate(loan)) revert RepayTooEarly();
+        // Exactly what the pool will pull, then back to zero once it has.
+        usdc.forceApprove(address(pool), loan.principal + loan.fee);
+        pool.repay(loanId);
+        emit CycleRepaid(loanId);
+    }
+
+    /// @notice When anyone may repay the open loan: the earlier of the qualifying hold and the due date, so a term
+    ///         shorter than the hold is still repayable before it falls due. 0 when no loan is open.
+    function repayableAt() public view returns (uint256) {
+        uint256 loanId = pool.openLoanOf(agentId);
+        if (loanId == 0) return 0;
+        return _gate(pool.getLoan(loanId));
+    }
+
+    function _gate(PoolLoan memory loan) private view returns (uint256) {
+        return Math.min(loan.start + pool.QUALIFY_HOLD(), loan.dueAt);
     }
 
     /// @notice The fee the pool will charge for `amount` over `term` seconds. Same formula and rounding as

@@ -329,4 +329,108 @@ contract AgentVaultTest is Test {
         vm.expectRevert(AgentVault.CycleAlreadyOpen.selector);
         vault.startCycle();
     }
+
+    // ---------------------------------------------------------------- repayCycle
+
+    function _openCycle(uint256 termDays) internal returns (uint256 loanId) {
+        vm.prank(dave);
+        vault.setTerms(20e6, termDays);
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(operator);
+        loanId = vault.startCycle();
+    }
+
+    function test_repayableAt_isZeroWithNoOpenLoan() public view {
+        assertEq(vault.repayableAt(), 0);
+    }
+
+    function test_repayableAt_isTheQualifyingHoldForANormalTerm() public {
+        uint256 loanId = _openCycle(5);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        assertEq(vault.repayableAt(), loan.start + pool.QUALIFY_HOLD());
+        assertLt(vault.repayableAt(), loan.dueAt);
+    }
+
+    function test_repayableAt_fallsBackToDueDateForAShortTerm() public {
+        uint256 loanId = _openCycle(2);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        assertLt(loan.term, pool.QUALIFY_HOLD());
+        assertEq(vault.repayableAt(), loan.dueAt);
+        assertLt(vault.repayableAt(), loan.start + pool.QUALIFY_HOLD());
+    }
+
+    function test_repayCycle_revertsBeforeTheGateForAStranger() public {
+        _openCycle(5);
+        vm.warp(vault.repayableAt() - 1);
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.RepayTooEarly.selector);
+        vault.repayCycle();
+        assertTrue(pool.openLoanOf(vault.agentId()) != 0);
+    }
+
+    function test_repayCycle_byStrangerAfterTheGate() public {
+        _openCycle(5);
+        vm.warp(vault.repayableAt());
+        uint256 owed = vault.reservedUsdc();
+        uint256 vaultBefore = usdc.balanceOf(address(vault));
+        uint256 carolBefore = usdc.balanceOf(carol);
+
+        vm.prank(carol);
+        vault.repayCycle();
+
+        assertEq(usdc.balanceOf(carol), carolBefore);
+        assertEq(usdc.balanceOf(address(vault)), vaultBefore - owed);
+        assertEq(usdc.allowance(address(vault), address(pool)), 0);
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_repayCycle_byOwnerAtAnyTime() public {
+        _openCycle(5);
+        vm.warp(block.timestamp + 1 hours);
+        assertLt(block.timestamp, vault.repayableAt());
+        vm.prank(dave);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_repayCycle_clearsTheOpenLoanAndCountsAsQualified() public {
+        uint256 loanId = _openCycle(5);
+        vm.warp(vault.repayableAt());
+        vm.expectEmit(true, false, false, false, address(vault));
+        emit AgentVault.CycleRepaid(loanId);
+        vm.prank(carol);
+        vault.repayCycle();
+
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+        assertEq(vault.reservedUsdc(), 0);
+        (uint256 repaidCount, , uint256 qualifiedRepaid,,) = pool.stats(vault.agentId());
+        assertEq(repaidCount, 1);
+        assertEq(qualifiedRepaid, 1);
+    }
+
+    function test_repayCycle_worksWhilePaused() public {
+        _openCycle(5);
+        vm.prank(dave);
+        vault.setPaused(true);
+        vm.warp(vault.repayableAt());
+        vm.prank(carol);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_repayCycle_ownerWorksWhilePaused() public {
+        _openCycle(5);
+        vm.prank(dave);
+        vault.setPaused(true);
+        vm.prank(dave);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_repayCycle_revertsWithNoOpenLoan() public {
+        vm.prank(dave);
+        vm.expectRevert(AgentVault.NoOpenCycle.selector);
+        vault.repayCycle();
+    }
 }
