@@ -135,4 +135,71 @@ contract AgentVaultTest is Test {
         vm.expectRevert(AgentVault.NotOwner.selector);
         vault.setPaused(true);
     }
+
+    // ---------------------------------------------------------------- credit line
+
+    address backer = address(0xBAC4);
+
+    /// @dev Plays the backer: deposits into the pool and opens the line the vault's owner asked for.
+    function _backerOpensLine(uint256 amount) internal {
+        usdc.mint(backer, 100e6);
+        vm.startPrank(backer);
+        usdc.approve(address(pool), type(uint256).max);
+        pool.deposit(100e6);
+        pool.openLine(vault.agentId(), amount);
+        vm.stopPrank();
+    }
+
+    function test_requestLine_setsThePendingRequestOnThePool() public {
+        uint256 id = vault.agentId();
+        vm.prank(dave);
+        vault.requestLine(30e6);
+        assertEq(pool.pendingRequest(id), 30e6);
+    }
+
+    function test_requestLine_onlyOwner() public {
+        uint256 id = vault.agentId();
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.requestLine(30e6);
+
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.requestLine(30e6);
+        assertEq(pool.pendingRequest(id), 0);
+    }
+
+    function test_closeLine_clearsTheLine() public {
+        uint256 id = vault.agentId();
+        vm.prank(dave);
+        vault.requestLine(30e6);
+        _backerOpensLine(30e6);
+        (address lineBacker,,) = pool.lines(id);
+        assertEq(lineBacker, backer);
+        assertGt(pool.lockedSharesOf(backer), 0);
+
+        vm.prank(dave);
+        vault.closeLine();
+
+        (lineBacker,,) = pool.lines(id);
+        assertEq(lineBacker, address(0));
+        assertEq(pool.lockedSharesOf(backer), 0);
+    }
+
+    function test_closeLine_onlyOwner() public {
+        uint256 id = vault.agentId();
+        vm.prank(dave);
+        vault.requestLine(30e6);
+        _backerOpensLine(30e6);
+
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.closeLine();
+
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.closeLine();
+        (address lineBacker,,) = pool.lines(id);
+        assertEq(lineBacker, backer);
+    }
 }
