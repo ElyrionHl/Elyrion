@@ -12,6 +12,8 @@ mkdirSync(dest, { recursive: true });
 const targets = [
   ["ElyrionIdentity", "identityAbi"],
   ["ElyrionPool", "poolAbi"],
+  ["AgentVault", "agentVaultAbi"],
+  ["AgentVaultFactory", "agentVaultFactoryAbi"],
 ];
 
 for (const [name, exportName] of targets) {
