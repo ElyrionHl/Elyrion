@@ -62,21 +62,7 @@
     "@elyrion/sdk": "workspace:*"
   },
   "peerDependencies": {
-    "viem": "^2.20.0",
-    "@elizaos/core": "*",
-    "@coinbase/agentkit": "*",
-    "zod": "*"
-  },
-  "peerDependenciesMeta": {
-    "@elizaos/core": {
-      "optional": true
-    },
-    "@coinbase/agentkit": {
-      "optional": true
-    },
-    "zod": {
-      "optional": true
-    }
+    "viem": "^2.20.0"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
