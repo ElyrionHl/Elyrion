@@ -127,7 +127,11 @@ contract AgentVaultForkTest is Test {
         pool.deposit(need);
         pool.openLine(agentId, principal);
         vm.stopPrank();
-        assertGe(pool.idleLiquidity(), idleBefore + need - 1, "deposit did not land");
+        // Exact, with no tolerance. `deposit` pulls exactly `need` and touches neither `reserve` nor
+        // `unclaimedSponsorFees`, so `idleLiquidity()` must rise by exactly that. If this ever comes up short on the
+        // live token, the token takes a fee on transfer, and that is a finding about the whole design rather than a
+        // rounding allowance: a vault's repayment would also arrive short and the pool would reject it.
+        assertEq(pool.idleLiquidity(), idleBefore + need, "the deposit did not land to the wei");
 
         uint256 expectedFee = vault.feeFor(principal, termDays * 1 days);
         deal(address(USDC), vaultAddr, expectedFee);

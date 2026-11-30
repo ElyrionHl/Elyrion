@@ -354,12 +354,12 @@ contract VaultHandler is Test {
         address caller = callerSeed % 3 == 0
             ? stranger
             : callerSeed % 3 == 1 ? factory.operator() : vaultOwners[(v + 1) % vaults.length];
-        uint256 free = vault.freeUsdc();
         bool ok;
         for (uint256 i; i < 8; i++) {
             vm.prank(caller);
             if (i == 0) {
-                try vault.withdrawUsdc(free > 0 ? 1 : 0, caller) {
+                // Always a non-zero amount: a zero-amount revert could hide a missing `onlyOwner`.
+                try vault.withdrawUsdc(1, caller) {
                     ok = true;
                 } catch {}
             } else if (i == 1) {
@@ -646,7 +646,5 @@ contract AgentVaultInvariantTest is StdInvariant, Test {
         line = string.concat(line, " warpLeftLoanPastDue=", vm.toString(handler.calls("warpLeftLoanPastDue")));
         line = string.concat(line, " exitRefusedLoanOpen=", vm.toString(handler.calls("exitRefusedLoanOpen")));
         console2.log(line);
-        // COVERAGE=1 fails the run on purpose so forge prints the line above for it; for sampling call counts only
-        if (vm.envOr("COVERAGE", false)) revert(line);
     }
 }
