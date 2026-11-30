@@ -433,4 +433,174 @@ contract AgentVaultTest is Test {
         vm.expectRevert(AgentVault.NoOpenCycle.selector);
         vault.repayCycle();
     }
+
+    // ---------------------------------------------------------------- extra coverage for earlier tasks
+
+    function test_startCycle_ownerWorksWhilePaused() public {
+        _readyToBorrow();
+        usdc.mint(address(vault), 1e6);
+        vm.prank(dave);
+        vault.setPaused(true);
+        vm.prank(dave);
+        uint256 loanId = vault.startCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), loanId);
+    }
+
+    function test_repayCycle_byStrangerPastDueButBeforeDefault() public {
+        _openCycle(3);
+        ElyrionPool.Loan memory loan = pool.getLoan(pool.openLoanOf(vault.agentId()));
+        // Past due, still inside the grace window: markDefault is not yet possible.
+        vm.warp(loan.dueAt + 1);
+        assertLe(block.timestamp, loan.dueAt + pool.GRACE());
+
+        uint256 owed = vault.reservedUsdc();
+        uint256 vaultBefore = usdc.balanceOf(address(vault));
+        vm.prank(carol);
+        vault.repayCycle();
+
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+        assertEq(usdc.balanceOf(address(vault)), vaultBefore - owed);
+    }
+
+    // ---------------------------------------------------------------- withdrawUsdc
+
+    function test_reservedUsdc_ignoresLaterTermChanges() public {
+        _openCycle(5);
+        uint256 reservedBefore = vault.reservedUsdc();
+        assertGt(reservedBefore, 20e6);
+
+        vm.prank(dave);
+        vault.setTerms(10e6, 1);
+
+        assertEq(vault.reservedUsdc(), reservedBefore);
+    }
+
+    function test_withdrawUsdc_leavesEnoughToRepayAnOpenLoan() public {
+        _openCycle(5);
+        uint256 free = vault.freeUsdc();
+        uint256 reserved = vault.reservedUsdc();
+        // Balance is the 1e6 seed plus the 20e6 borrowed; the fee is the part of the reserve not yet funded.
+        assertEq(free, 21e6 - reserved);
+        assertGt(free, 0);
+
+        vm.prank(dave);
+        vault.withdrawUsdc(free, carol);
+
+        assertEq(usdc.balanceOf(carol), free);
+        assertEq(usdc.balanceOf(address(vault)), reserved);
+        assertEq(vault.freeUsdc(), 0);
+        vm.prank(dave);
+        vault.repayCycle();
+        assertEq(pool.openLoanOf(vault.agentId()), 0);
+    }
+
+    function test_withdrawUsdc_revertsWhenItWouldBreakTheReserve() public {
+        _openCycle(5);
+        uint256 free = vault.freeUsdc();
+        vm.prank(dave);
+        vm.expectRevert(AgentVault.ExceedsFreeUsdc.selector);
+        vault.withdrawUsdc(free + 1, dave);
+        // Exactly the free amount is fine.
+        vm.prank(dave);
+        vault.withdrawUsdc(free, dave);
+    }
+
+    function test_withdrawUsdc_takesEverythingWhenNoLoanIsOpen() public {
+        usdc.mint(address(vault), 5e6);
+        vm.prank(dave);
+        vault.withdrawUsdc(5e6, dave);
+        assertEq(usdc.balanceOf(dave), 5e6);
+        assertEq(usdc.balanceOf(address(vault)), 0);
+    }
+
+    function test_withdrawUsdc_onlyOwner() public {
+        usdc.mint(address(vault), 5e6);
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.withdrawUsdc(1e6, operator);
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.withdrawUsdc(1e6, carol);
+        assertEq(usdc.balanceOf(address(vault)), 5e6);
+    }
+
+    // ---------------------------------------------------------------- exit
+
+    function test_exit_sendsTheAgentAndEveryTokenToTheOwner() public {
+        uint256 id = vault.agentId();
+        usdc.mint(address(vault), 5e6);
+        vm.expectEmit(true, false, false, false, address(vault));
+        emit AgentVault.Exited(carol);
+        vm.prank(dave);
+        vault.exit(carol);
+
+        assertEq(registry.ownerOf(id), carol);
+        assertEq(usdc.balanceOf(carol), 5e6);
+        assertEq(usdc.balanceOf(address(vault)), 0);
+    }
+
+    function test_exit_closesAnOpenLineAndFreesTheBackersShares() public {
+        uint256 id = vault.agentId();
+        _readyToBorrow();
+        assertGt(pool.lockedSharesOf(backer), 0);
+
+        vm.prank(dave);
+        vault.exit(dave);
+
+        (address lineBacker,,) = pool.lines(id);
+        assertEq(lineBacker, address(0));
+        assertEq(pool.lockedSharesOf(backer), 0);
+        assertEq(registry.ownerOf(id), dave);
+    }
+
+    function test_exit_revertsWhileALoanIsOpen() public {
+        uint256 id = vault.agentId();
+        _openCycle(5);
+        vm.prank(dave);
+        vm.expectRevert(AgentVault.LoanOpen.selector);
+        vault.exit(dave);
+        assertEq(registry.ownerOf(id), address(vault));
+    }
+
+    function test_exit_pausesTheOperatorInTheSameCall() public {
+        assertEq(vault.operator(), operator);
+        vm.prank(dave);
+        vault.exit(dave);
+        assertEq(vault.operator(), address(0));
+        assertTrue(vault.operatorPaused());
+    }
+
+    function test_exit_worksAfterADefault() public {
+        uint256 id = vault.agentId();
+        uint256 loanId = _openCycle(3);
+        ElyrionPool.Loan memory loan = pool.getLoan(loanId);
+        vm.warp(loan.dueAt + pool.GRACE() + 1);
+        pool.markDefault(loanId);
+
+        // The pool has already deleted the line and closed the loan.
+        (address lineBacker,,) = pool.lines(id);
+        assertEq(lineBacker, address(0));
+        assertEq(pool.openLoanOf(id), 0);
+        uint256 held = usdc.balanceOf(address(vault));
+        assertGt(held, 0);
+
+        vm.prank(dave);
+        vault.exit(dave);
+
+        assertEq(registry.ownerOf(id), dave);
+        assertEq(usdc.balanceOf(dave), held);
+        assertEq(usdc.balanceOf(address(vault)), 0);
+        assertEq(vault.operator(), address(0));
+    }
+
+    function test_exit_onlyOwner() public {
+        uint256 id = vault.agentId();
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.exit(operator);
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.exit(carol);
+        assertEq(registry.ownerOf(id), address(vault));
+    }
 }
