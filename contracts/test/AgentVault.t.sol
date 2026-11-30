@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {Test} from "forge-std/Test.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {ElyrionPool} from "../src/ElyrionPool.sol";
+import {ElyrionIdentity} from "../src/ElyrionIdentity.sol";
+import {IAgentRegistry} from "../src/interfaces/IAgentRegistry.sol";
+import {AgentVault, IElyrionPoolForVault} from "../src/AgentVault.sol";
+import {AgentVaultFactory} from "../src/AgentVaultFactory.sol";
+import {MockUSDC} from "./mocks/MockUSDC.sol";
+
+contract AgentVaultTest is Test {
+    MockUSDC usdc;
+    ElyrionIdentity registry;
+    ElyrionPool pool;
+    AgentVaultFactory factory;
+    AgentVault vault;
+
+    address owner = address(0x0123);
+    address guardian = address(0x6A2D);
+    address treasury = address(0x7EA5);
+    address operator = address(0x09E7);
+    address dave = address(0xDA7E); // vault owner
+    address carol = address(0xCA201); // anyone
+    address custom = address(0xC057);
+
+    function setUp() public {
+        usdc = new MockUSDC();
+        registry = new ElyrionIdentity();
+        pool = new ElyrionPool(IERC20(address(usdc)), IAgentRegistry(address(registry)), treasury, guardian, owner);
+        factory = new AgentVaultFactory(
+            IElyrionPoolForVault(address(pool)), IAgentRegistry(address(registry)), IERC20(address(usdc)), operator, owner
+        );
+        vm.prank(dave);
+        (address v,) = factory.createWithNewAgent("ipfs://agent-1", 20e6, 3);
+        vault = AgentVault(v);
+    }
+
+    function test_setTerms_storesValidTerms() public {
+        uint256 minLoan = pool.MIN_LOAN();
+        uint256 maxLoan = pool.MAX_LOAN();
+        vm.prank(dave);
+        vault.setTerms(minLoan, 1);
+        assertEq(vault.principal(), 5e6);
+        assertEq(vault.termDays(), 1);
+
+        vm.prank(dave);
+        vault.setTerms(maxLoan, 7);
+        assertEq(vault.principal(), 50e6);
+        assertEq(vault.termDays(), 7);
+    }
+
+    function test_setTerms_rejectsPrincipalOutsidePoolBounds() public {
+        uint256 minLoan = pool.MIN_LOAN();
+        uint256 maxLoan = pool.MAX_LOAN();
+        vm.startPrank(dave);
+        vm.expectRevert(AgentVault.PrincipalOutOfBounds.selector);
+        vault.setTerms(minLoan - 1, 3);
+        vm.expectRevert(AgentVault.PrincipalOutOfBounds.selector);
+        vault.setTerms(maxLoan + 1, 3);
+        vm.stopPrank();
+        assertEq(vault.principal(), 20e6);
+    }
+
+    function test_setTerms_rejectsTermOutsidePoolBounds() public {
+        vm.startPrank(dave);
+        vm.expectRevert(AgentVault.TermOutOfBounds.selector);
+        vault.setTerms(20e6, 0); // 0 days is below MIN_TERM
+        vm.expectRevert(AgentVault.TermOutOfBounds.selector);
+        vault.setTerms(20e6, 8); // 8 days is above MAX_TERM
+        vm.expectRevert(AgentVault.TermOutOfBounds.selector);
+        vault.setTerms(20e6, type(uint256).max); // must revert cleanly, not overflow
+        vm.stopPrank();
+        assertEq(vault.termDays(), 3);
+    }
+
+    function test_setTerms_onlyOwner() public {
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.setTerms(20e6, 3);
+
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.setTerms(20e6, 3);
+    }
+
+    function test_operator_followsTheFactoryByDefault() public view {
+        assertEq(vault.operatorOverride(), address(0));
+        assertEq(vault.operator(), operator);
+    }
+
+    function test_operator_usesTheOwnerOverrideWhenSet() public {
+        vm.prank(dave);
+        vault.setOperator(custom);
+        assertEq(vault.operatorOverride(), custom);
+        assertEq(vault.operator(), custom);
+
+        // clearing the override returns to the factory
+        vm.prank(dave);
+        vault.setOperator(address(0));
+        assertEq(vault.operator(), operator);
+    }
+
+    function test_operator_overrideIsNotMovedByTheFactory() public {
+        vm.prank(dave);
+        vault.setOperator(custom);
+        vm.prank(owner);
+        factory.setOperator(carol);
+        assertEq(vault.operator(), custom);
+    }
+
+    function test_operator_isZeroWhilePaused() public {
+        vm.prank(dave);
+        vault.setPaused(true);
+        assertTrue(vault.operatorPaused());
+        assertEq(vault.operator(), address(0));
+
+        // pausing beats an override too
+        vm.prank(dave);
+        vault.setOperator(custom);
+        assertEq(vault.operator(), address(0));
+
+        vm.prank(dave);
+        vault.setPaused(false);
+        assertEq(vault.operator(), custom);
+    }
+
+    function test_setOperatorAndSetPaused_onlyOwner() public {
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.setOperator(carol);
+
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.setPaused(true);
+    }
+}
