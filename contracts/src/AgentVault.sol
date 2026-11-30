@@ -9,7 +9,9 @@ import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Recei
 import {IAgentRegistry} from "./interfaces/IAgentRegistry.sol";
 import {AgentVaultFactory} from "./AgentVaultFactory.sol";
 
-/// @notice The parts of ElyrionPool the vault uses. Grows as later steps add borrowing and repayment.
+/// @notice The parts of ElyrionPool the vault uses: the two bounds-and-fee readers, the credit-line pair, and the
+///         three loan calls. Nothing else of the pool is reachable from a vault. `QUALIFY_HOLD` is deliberately
+///         absent: the repay gate is the loan's due date, so the vault never reads the hold.
 interface IElyrionPoolForVault {
     function usdc() external view returns (IERC20);
     function registry() external view returns (IAgentRegistry);
@@ -45,14 +47,51 @@ interface IAgentRegistrar {
 }
 
 /// @title AgentVault
-/// @notice A contract that owns exactly one Elyrion agent NFT and holds that agent's USDC. It is deployed as an
+/// @notice A contract that owns exactly one Elyrion agent NFT and holds that agent's USDC, so an Elyrion-run operator
+///         can borrow and repay on the owner's behalf while never being able to move value. It is deployed as an
 ///         EIP-1167 minimal proxy by `AgentVaultFactory`; this file is the implementation every clone delegates to.
-///         This step covers only creation: a vault is initialised once by the factory and receives its agent either
-///         by minting it (`registerAgent`) or by being sent an existing one (`onERC721Received`).
-/// @dev Unaudited. `pool`, `registry` and `usdc` are immutables in the implementation's bytecode, so every clone
-///      reads the same three addresses and nothing, the factory owner included, can repoint a live vault. The vault
-///      has no setter for them and does not read them from the factory. It handles USDC only and never holds or
-///      stakes $ELYR.
+///         A vault is initialised once by the factory and receives its agent either by minting it (`registerAgent`)
+///         or by being sent an existing one (`onERC721Received`). Thereafter the owner sets the terms, funds the fee
+///         runway, and may pause, withdraw or leave at any moment; the operator may do exactly two things, start the
+///         cycle the owner already chose and repay it.
+///
+/// @notice What this contract guarantees about itself:
+///         - No role other than the owner can move USDC or the agent out of a vault, and no role can send either to
+///           an address the owner did not name. USDC leaves a vault in exactly two ways: to an address the owner
+///           passed to `withdrawUsdc` or `exit`, or to `ElyrionPool` as the repayment of the vault's own open loan,
+///           for exactly `principal + fee` read from that loan. The agent leaves only through `exit` or
+///           `withdrawAgent`, both owner-only, to an address the owner passed.
+///         - The factory owner has no claim on any vault's assets. A live vault reads one thing from the factory,
+///           `operator()`, and the operator reaches only `startCycle` and `repayCycle`. The factory's own entry
+///           points into a vault, `initialize` and `registerAgent`, are both spent at creation and revert forever
+///           after. `pool`, `registry` and `usdc` are immutables in the implementation's bytecode, so every clone
+///           reads the same three addresses and nothing, the factory owner included, can repoint a live vault.
+///         - One honest carve-out: "a vault with an open loan can always repay it" holds as long as the USDC on
+///           Elysium behaves like a plain ERC-20. The vault refuses to borrow unless its free balance already covers
+///           the fee, and `withdrawUsdc` and `exit` can never take the balance below `reservedUsdc()`, so the money
+///           is always there. But if that token can pause, blacklist an address or take a fee on transfer, the
+///           repayment itself can fail through no fault of the vault, and the loan could default. That risk is
+///           outside this contract and is stated rather than claimed away. The agent is not exposed to it:
+///           `withdrawAgent` moves no USDC, so a token that refuses transfers cannot trap the agent in the vault.
+///
+/// @dev Unaudited. It handles USDC only and never holds or stakes $ELYR.
+///
+///      `registerAgent` depends on `ElyrionIdentity.register` minting with `_mint` and not `_safeMint`. With
+///      `_safeMint` the receiver callback would fire during the mint, while this vault's `agentId` is still 0 and the
+///      new token id is at least 1, so `onERC721Received` would revert `UnexpectedNft` and the register path would be
+///      dead. That is safe only because the registry is already deployed and immutable; a different registry, or one
+///      that is upgradeable, would need the agent id known before the mint.
+///
+///      There is no `ReentrancyGuard`, deliberately. `pool.borrow`, `pool.repay` and `pool.closeLine` are each
+///      `nonReentrant` on the pool, so a hostile token hook reached through any of them cannot re-enter the pool, and
+///      every state change the vault depends on is already made by then: `pool.borrow` records the loan before it
+///      sends the principal, and `pool.repay` deletes `openLoanOf` before it pulls the funds, so a second
+///      `startCycle` reverts `CycleAlreadyOpen` and a second `repayCycle` reverts `NoOpenCycle`. The vault's other
+///      outward calls are owner-only (`withdrawUsdc`, `withdrawAgent`, `exit`, `requestLine`; the pool's
+///      `requestLine` is not `nonReentrant` but moves no value and only records a pending request), and the two
+///      owner paths that release the agent transfer it before the receiver callback, so a re-entrant call finds a
+///      token the vault no longer owns. `withdrawUsdc` reads `freeUsdc()` live on every call, never from storage, so
+///      re-entering it cannot pay out more than the free balance. `onERC721Received` is `view` and writes nothing.
 contract AgentVault is IERC721Receiver {
     using SafeERC20 for IERC20;
 
