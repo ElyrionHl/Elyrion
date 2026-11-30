@@ -571,6 +571,31 @@ contract AgentVaultTest is Test {
         assertEq(usdc.balanceOf(address(vault)), 5e6);
     }
 
+    // ---------------------------------------------------------------- setAgentURI
+
+    function test_setAgentURI_ownerCanUpdateTheMetadata() public {
+        uint256 id = vault.agentId();
+        assertEq(registry.tokenURI(id), "ipfs://agent-1");
+
+        vm.expectEmit(true, false, false, true, address(registry));
+        emit ElyrionIdentity.AgentURISet(id, "ipfs://agent-1-v2");
+        vm.prank(dave);
+        vault.setAgentURI("ipfs://agent-1-v2");
+
+        assertEq(registry.tokenURI(id), "ipfs://agent-1-v2");
+    }
+
+    function test_setAgentURI_onlyOwner() public {
+        uint256 id = vault.agentId();
+        vm.prank(operator);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.setAgentURI("ipfs://evil");
+        vm.prank(carol);
+        vm.expectRevert(AgentVault.NotOwner.selector);
+        vault.setAgentURI("ipfs://evil");
+        assertEq(registry.tokenURI(id), "ipfs://agent-1");
+    }
+
     // ---------------------------------------------------------------- withdrawAgent
 
     function test_withdrawAgent_movesTheAgentAndLeavesTheUsdcAlone() public {
