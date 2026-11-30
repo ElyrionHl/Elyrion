@@ -4,8 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test:contracts": "cd contracts && forge test",
     "house-agent": "tsx scripts/house-agent.ts",
+    "runner:keep": "tsx scripts/vault-runner/keep.ts",
+    "runner:start": "tsx scripts/vault-runner/start.ts",
+    "test:contracts": "cd contracts && forge test",
     "test:scripts": "vitest run --dir scripts",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json"
   },
