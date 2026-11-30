@@ -73,7 +73,10 @@ contract AgentVaultForkTest is Test {
         assertEq(POOL.MAX_LOAN(), 50e6, "MAX_LOAN");
         assertEq(POOL.MIN_TERM(), 1 days, "MIN_TERM");
         assertEq(POOL.MAX_TERM(), 7 days, "MAX_TERM");
-        assertEq(POOL.QUALIFY_HOLD(), 3 days, "QUALIFY_HOLD");
+        // Read through IPoolLive: the vault's own gate is the due date, so its interface no longer carries the hold.
+        // The constant still decides whether a repayment counts as qualified, so a drift here would matter.
+        assertEq(IPoolLive(address(POOL)).QUALIFY_HOLD(), 3 days, "QUALIFY_HOLD");
+        assertEq(IPoolLive(address(POOL)).GRACE(), 1 days, "GRACE");
         assertEq(address(POOL.usdc()), address(USDC), "pool usdc");
         assertEq(address(POOL.registry()), address(REGISTRY), "pool registry");
     }
@@ -141,6 +144,8 @@ contract AgentVaultForkTest is Test {
 }
 
 interface IPoolLive {
+    function QUALIFY_HOLD() external view returns (uint256);
+    function GRACE() external view returns (uint256);
     function maxLoan() external view returns (uint256);
     function maxTotalDeposits() external view returns (uint256);
     function totalAssets() external view returns (uint256);
