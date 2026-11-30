@@ -19,6 +19,8 @@ import { createServer, type Server } from "node:http";
 
 /** Exit codes, named because the runbook documents them. */
 export const EXIT_OK = 0;
+/** Misconfiguration, or a starter that is not the operator of a factory it was given. */
+export const EXIT_CONFIG = 1;
 export const EXIT_GAS_FLOOR = 2;
 export const EXIT_RPC_DOWN = 3;
 

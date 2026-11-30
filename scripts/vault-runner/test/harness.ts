@@ -36,7 +36,7 @@ import { poolAbi } from "../../../mcp/src/abi/ElyrionPool.js";
 const CONTRACTS = resolve(import.meta.dirname, "../../../contracts");
 
 /** anvil's development accounts 0, 1 and 2. Public keys, published in anvil's own startup banner. */
-const KEYS = {
+export const DEV_KEYS = {
   owner: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
   operator: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
   other: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
@@ -80,6 +80,8 @@ export interface Stack {
   /** Has the vault request a line of `amount`, then backs it from the seeded lender. */
   openLine(agentId: bigint, amount: bigint): Promise<void>;
   fundVault(vault: Address, amount: bigint): Promise<void>;
+  /** Makes every USDC transfer revert, standing in for a token that pauses or blacklists. */
+  blockUsdcTransfers(blocked: boolean): Promise<void>;
   warp(seconds: number): Promise<void>;
   openLoanOf(agentId: bigint): Promise<bigint>;
   creditReport(agentId: bigint): Promise<CreditReport>;
@@ -159,7 +161,7 @@ export async function startStack(): Promise<Stack> {
   const chain = publicClient.chain!;
   const wallet = (key: Hex) =>
     createWalletClient({ account: privateKeyToAccount(key), chain, transport: http(rpcUrl), pollingInterval: 50 }) as WalletClient;
-  const wallets = { owner: wallet(KEYS.owner), operator: wallet(KEYS.operator), other: wallet(KEYS.other) };
+  const wallets = { owner: wallet(DEV_KEYS.owner), operator: wallet(DEV_KEYS.operator), other: wallet(DEV_KEYS.other) };
   const owner = wallets.owner.account!.address;
   const operator = wallets.operator.account!.address;
 
@@ -274,6 +276,15 @@ export async function startStack(): Promise<Stack> {
       await send(wallets.owner, { address: usdc, abi: usdcAbi, functionName: "mint", args: [vault, amount] });
     };
 
+    const blockUsdcTransfers = async (blocked: boolean): Promise<void> => {
+      await send(wallets.owner, {
+        address: usdc,
+        abi: usdcAbi,
+        functionName: "setTransfersBlocked",
+        args: [blocked],
+      });
+    };
+
     const warp = async (seconds: number): Promise<void> => {
       await publicClient!.request({ method: "evm_increaseTime", params: [seconds] } as never);
       await publicClient!.request({ method: "evm_mine", params: [] } as never);
@@ -295,6 +306,7 @@ export async function startStack(): Promise<Stack> {
       createVault,
       openLine,
       fundVault,
+      blockUsdcTransfers,
       warp,
       openLoanOf,
       creditReport,
