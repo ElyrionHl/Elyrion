@@ -1,6 +1,6 @@
 # Due-date reminders — design
 
-**Status:** builder-checked and complete, awaiting the owner's approval to plan and build
+**Status:** approved by the owner on 2026-12-01 — nothing built yet
 **Date:** 2026-12-01
 **Host:** the owner's Windows PC first, a VPS later — this decides the liveness design, see below
 
@@ -218,12 +218,18 @@ This is a change in kind, not degree. Using the site or running a lane by hand l
 few minutes, occasionally. A 24/7 service makes it a standing signal, and three parties hold it instead of
 one.
 
-Nothing in the design can prevent that — it is a property of where the process runs. So it is written down
-here rather than solved: the PC phase carries this cost knowingly, a VPN on the PC reduces it to the VPN
-provider, and the move to a VPS is a privacy upgrade and not only an uptime one. If the owner would rather
-not accept it, the honest alternative is to leave the service unbuilt until the VPS exists, and the
-reminder's absence is the price. That is their call, and it is the only part of this design that is not
-settled.
+Nothing in the design can prevent that — it is a property of where the process runs.
+
+**The owner accepted it, knowingly, on 2026-12-01**, after it was put to them with the alternatives: they
+judged the risk small and committed to moving to a VPS. Their stated reason was that users would not dig
+that far, which is worth recording precisely because it is not quite the threat — the parties holding the
+address are Telegram, the RPC provider and the uptime service, which keep logs as a matter of course rather
+than digging. The conclusion survives the correction: the chance of anyone correlating it and acting on it
+is small, and the exposure ends at the move.
+
+So the PC phase carries this cost deliberately. A VPN on the PC would narrow it to one provider if the owner
+ever wants that, and the move to a VPS closes it. The VPS was an uptime upgrade; it is a privacy upgrade
+first.
 
 **Discoverability.** A static line and a link on the agent page, pointing at the bot. That is none of the
 three things the non-goals rule out — no UI, no accounts, no database — and without it the service can only
