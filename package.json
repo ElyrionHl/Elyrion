@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "bot": "tsx scripts/reminder-bot/bot.ts",
     "house-agent": "tsx scripts/house-agent.ts",
     "runner:keep": "tsx scripts/vault-runner/keep.ts",
     "runner:start": "tsx scripts/vault-runner/start.ts",

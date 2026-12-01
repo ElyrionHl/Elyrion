@@ -7,3 +7,7 @@ broadcast/
 .next/
 .superpowers/
 .claude/
+
+# The reminder bot's state: holds Telegram chat ids, which are personal data. Never commit it.
+.elyrion-reminder-state.json
+.elyrion-reminder-state.json.tmp
