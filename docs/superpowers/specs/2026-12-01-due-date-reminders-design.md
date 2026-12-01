@@ -1,7 +1,8 @@
 # Due-date reminders — design
 
-**Status:** draft — builder-checked, waiting on the owner's answer to one question (see the last section)
+**Status:** builder-checked and complete, awaiting the owner's approval to plan and build
 **Date:** 2026-12-01
+**Host:** the owner's Windows PC first, a VPS later — this decides the liveness design, see below
 
 ## Intent
 
@@ -181,19 +182,31 @@ the trust the whole service runs on, so this record is written to disk, keyed pe
 subscriber is not silently skipped because someone else was already told — and written only after Telegram
 confirms delivery.
 
-**Staying honest about being alive — the one question still open.** A heartbeat file and an exit-code
-contract only help if something is watching, and nothing in this repository watches anything: both runner
-lanes are started by hand, there is no unit file, container or uptime check, and the only workflow is the
-test suite. Writing a heartbeat that nobody reads would satisfy the letter of goal 5 and leave anti-goal 1
-fully intact.
+**Staying honest about being alive.** A heartbeat file and an exit-code contract only help if something is
+watching, and nothing in this repository watches anything: both runner lanes are started by hand, there is
+no unit file, container or uptime check, and the only workflow is the test suite. Writing a heartbeat that
+nobody reads would satisfy the letter of goal 5 and leave anti-goal 1 fully intact.
 
-So liveness has to be built in-band until the owner says otherwise: **the bot watches itself and messages
-the owner's own chat when its last tick goes stale**, in addition to the heartbeat file. It costs a little
-code and a configured owner chat id, and it is the only version that works on a machine with no supervisor.
+The owner's answer is: **the owner's own Windows PC first, a VPS later.** That rules out the obvious design.
+An in-band watchdog — the bot noticing its own stale tick and messaging the owner — cannot work here,
+because the most likely failure on a personal machine is not a crashed process but a sleeping or powered-off
+computer, and then the watchdog stops with the thing it was watching. Nobody is told. That is anti-goal 1
+with extra code in front of it.
 
-This changes size, not shape: if the service ends up on a host with a real supervisor and an external uptime
-check, the in-band watchdog becomes redundant and the work is about a third smaller. The owner's answer to
-"where does this run" decides it, and until then the plan assumes the worse case.
+So **the watcher lives off the box**: every tick pings an external dead-man's-switch (a free
+healthchecks.io-style endpoint), and if the pings stop, that service tells the owner. It is a few lines, it
+survives the machine being off, which is the whole point, and it keeps working unchanged on a VPS later.
+The heartbeat file stays for local diagnosis; it is not the alarm.
+
+**Moving to a VPS must not be a rewrite.** That follows from the same answer and constrains the build: no
+Windows-only paths, every setting from the environment, and all mutable state in one copyable file. Starting
+on boot is a Windows Task Scheduler entry and belongs in the runbook, not in the code.
+
+**While it runs on a PC, the product must promise only best effort.** This is the honest consequence of the
+hosting choice, and it is a copy requirement, not a nicety: the bot's own welcome message and the line on the
+agent page say that the reminder is a convenience and the due date is still the borrower's to keep. Anti-goal
+1 is about people who stop watching the date because they trust the service. On a machine that sleeps, we
+have not earned that trust, so we must not ask for it.
 
 **Discoverability.** A static line and a link on the agent page, pointing at the bot. That is none of the
 three things the non-goals rule out — no UI, no accounts, no database — and without it the service can only
@@ -209,15 +222,21 @@ runner's `secrets` mechanism. No `.env.example` entry carries a value.
 - Long polling versus a webhook. Long polling is recommended: no public URL, no TLS, no inbound firewall,
   and it follows from one instance.
 - Where the subscription file lives, and how it is backed up.
-- How stale a tick must be before the in-band watchdog speaks.
+- The dead-man's-switch grace period, and which provider.
 
 ## Settled after the builder check
 
 A fresh reviewer read this document against the code and asked seven questions. Six were settled here and
 are marked above as the writer's calls: one instance rather than several, no ownership proof on `/watch`, a
 shorter message for vault-run agents, dropping a subscription on permanent delivery failure, an
-`/agents <address>` lookup, and a static link on the agent page. The seventh — where this runs, and what
-watches it — is the owner's, and is the only thing this design still waits on.
+`/agents <address>` lookup, and a static link on the agent page.
+
+The seventh was the owner's, and they answered it: the PC now, a VPS once they buy one. That answer
+overturned this document's own provisional default. It had assumed an in-band watchdog was the safe choice
+for a host with no supervisor; on a personal computer it is the unsafe one, because the machine sleeping
+takes the watchdog down with the service and nobody is told. The watcher moved off the box, and two
+requirements follow from the same answer: the move to a VPS must not be a rewrite, and while it runs on a PC
+the product promises best effort only.
 
 It also corrected three factual claims, which are fixed in place rather than footnoted: the runner's config,
 lane loop and boot path cannot be reused by a keyless service; the keeper's announce-once set is in memory
