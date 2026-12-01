@@ -208,6 +208,23 @@ agent page say that the reminder is a convenience and the due date is still the 
 1 is about people who stop watching the date because they trust the service. On a machine that sleeps, we
 have not earned that trust, so we must not ask for it.
 
+**The PC also costs privacy, and that is the stronger reason to move.** The owner works under a pseudonym and
+has ruled that none of their personal data may leak, their IP address included. A service polling around the
+clock from a home machine hands that machine's residential IP to every endpoint it talks to: Telegram, the
+RPC provider, and the dead-man's-switch. Each sees a persistent address correlated with Elyrion, logged on
+their side and not retractable.
+
+This is a change in kind, not degree. Using the site or running a lane by hand leaks the same address for a
+few minutes, occasionally. A 24/7 service makes it a standing signal, and three parties hold it instead of
+one.
+
+Nothing in the design can prevent that — it is a property of where the process runs. So it is written down
+here rather than solved: the PC phase carries this cost knowingly, a VPN on the PC reduces it to the VPN
+provider, and the move to a VPS is a privacy upgrade and not only an uptime one. If the owner would rather
+not accept it, the honest alternative is to leave the service unbuilt until the VPS exists, and the
+reminder's absence is the price. That is their call, and it is the only part of this design that is not
+settled.
+
 **Discoverability.** A static line and a link on the agent page, pointing at the bot. That is none of the
 three things the non-goals rule out — no UI, no accounts, no database — and without it the service can only
 reach people the owner tells by hand, which is not goal 1. Recorded here as the writer's call.
