@@ -18,6 +18,7 @@ import { AgentReputationPanel } from "@/components/AgentReputation";
 import { BadgeEmbed } from "@/components/BadgeEmbed";
 import { X_HANDLE, XGlyph } from "@/components/brand/XLink";
 import { shareText, shareUrl } from "@/lib/agent-card";
+import { REMINDER_NOTE, reminderBotUrl } from "@/lib/reminder";
 import { readConfig } from "@/lib/contracts";
 import { backerLabel } from "@/lib/backer";
 import { getAgentToken } from "@/lib/montra-server";
@@ -221,6 +222,26 @@ export default async function AgentPage({ params }: PageProps<"/agent/[id]">) {
         <AgentLoanPanel agentId={id} owner={item.owner} pool={readConfig().pool} treasury={readConfig().treasury} elyrBacker={readConfig().elyrBacker} />
         <AgentStakePanel agentId={id} owner={item.owner} pool={readConfig().pool} backer={readConfig().elyrBacker} />
         <AgentReputationPanel agentId={id} pool={readConfig().pool} reputation={readConfig().reputation} attestor={readConfig().scoreAttestor} />
+
+        {reminderBotUrl() && (
+          <Reveal>
+            <div className="mt-6 rounded-[18px] border border-line bg-obsidian-2 p-5 sm:p-6">
+              <p className="text-[14.5px] text-marble">
+                Want a nudge before this agent&apos;s loan is due?{" "}
+                <a
+                  className="text-gold underline decoration-gold/30 underline-offset-4 transition-colors duration-500 hover:text-marble"
+                  href={reminderBotUrl() ?? undefined}
+                  rel="noreferrer noopener"
+                  target="_blank"
+                >
+                  Message the reminder bot
+                </a>{" "}
+                and send it <span className="num">/watch {id}</span>.
+              </p>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-mute">{REMINDER_NOTE}</p>
+            </div>
+          </Reveal>
+        )}
 
         <AgentTokenPanel
           agentId={id}

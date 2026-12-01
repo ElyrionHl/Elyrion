@@ -10,5 +10,5 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "vault-runner/**/*.ts"]
+  "include": ["*.ts", "vault-runner/**/*.ts", "reminder-bot/**/*.ts"]
 }
