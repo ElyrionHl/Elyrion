@@ -36,6 +36,8 @@ export interface LaneOpts {
   intervalSec: number;
   jitterSec: number;
   maxRpcFailTicks: number;
+  /** Seconds to pause between command polls while waiting for the next tick. */
+  pollGapSec: number;
   heartbeatPath: string | null;
   healthcheckUrl: string | null;
   ping: (url: string) => Promise<void>;
@@ -109,11 +111,19 @@ export async function runLane(opts: LaneOpts): Promise<number> {
         }
       }
 
-      await opts.pollCommands().catch((e: unknown) => warn(`could not read commands: ${reason(e)}`));
-
-      if (stop) break;
+      // Commands arrive during the wait, which is nearly all of this process's life. Polling once per
+      // interval would leave a borrower who just sent /watch hearing nothing until the next tick —
+      // five minutes by default — and they would reasonably conclude the bot is dead.
+      //
+      // `tick` and `pollCommands` both load, mutate and save the whole store. They are safe only
+      // because this loop runs them one after the other, never at the same time. Keep it that way.
       const jitter = opts.jitterSec > 0 ? Math.random() * opts.jitterSec : 0;
-      await sleep((opts.intervalSec + jitter) * 1000, () => stop);
+      const deadline = Date.now() + (opts.intervalSec + jitter) * 1000;
+      do {
+        await opts.pollCommands().catch((e: unknown) => warn(`could not read commands: ${reason(e)}`));
+        if (stop) break;
+        await sleep(opts.pollGapSec * 1000, () => stop);
+      } while (Date.now() < deadline && !stop);
     }
     return EXIT_OK;
   } finally {

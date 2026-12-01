@@ -69,14 +69,23 @@ test("getUpdates sends the offset and returns only messages with text", async ()
     );
   }) as unknown as typeof fetch;
 
-  const updates = await makeTelegram(TOKEN, fetchImpl).getUpdates(10, 1);
+  const result = await makeTelegram(TOKEN, fetchImpl).getUpdates(10, 1);
   expect(seen).toContain("offset=10");
-  expect(updates).toEqual([{ updateId: 11, chatId: "555", text: "/watch 4" }]);
+  expect(result.updates).toEqual([{ updateId: 11, chatId: "555", text: "/watch 4" }]);
+  // The offset must advance past the stickers and edits too, or a backlog of them buries the next command.
+  expect(result.highestUpdateId).toBe(13);
+});
+
+test("a 200 whose body is not Telegram's answer is not treated as delivered", async () => {
+  // A captive portal or a proxy error page served with 200. The whole design records a send only once
+  // Telegram confirms it, so a confirmation that was never read must not count as one.
+  const html = (async () => new Response("<html>not telegram</html>", { status: 200 })) as unknown as typeof fetch;
+  await expect(makeTelegram(TOKEN, html).sendMessage("1", "hi")).resolves.toBe("transient");
 });
 
 test("getUpdates returns nothing rather than throwing when the call fails", async () => {
   const tg = makeTelegram(TOKEN, (async () => {
     throw new Error("ECONNRESET");
   }) as unknown as typeof fetch);
-  await expect(tg.getUpdates(0, 1)).resolves.toEqual([]);
+  await expect(tg.getUpdates(0, 1)).resolves.toEqual({ updates: [], highestUpdateId: 0 });
 });

@@ -61,12 +61,13 @@ warns at startup if you have not set one.
 | `ELYRION_REMINDER_OVERDUE_EVERY_SEC` | no | default 3600 |
 | `ELYRION_REMINDER_OVERDUE_CAP` | no | default 24 |
 | `ELYRION_REMINDER_MAX_RPC_FAIL` | no | default 4 consecutive failed ticks before exiting |
+| `ELYRION_REMINDER_POLL_GAP_SEC` | no | default 1, the pause between command polls while waiting |
 | `ELYRION_REMINDER_STATE` | no | default `.elyrion-reminder-state.json` |
 | `ELYRION_REMINDER_HEARTBEAT` | no | a file holding the last successful tick, for local diagnosis |
-| `ELYRION_OWNER_CHAT_ID` | no | your own chat, for operational notices |
 
 The site shows the link to the bot only when `NEXT_PUBLIC_REMINDER_BOT` is set to its handle, in the web
-app's environment. Unset, the feature is hidden rather than broken.
+app's environment — it is listed in `web/.env.example`. Unset, the feature is hidden rather than broken,
+and then the only way anyone learns this bot exists is you telling them.
 
 ### 4. Run it
 

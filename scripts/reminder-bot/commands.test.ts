@@ -23,13 +23,18 @@ afterAll(async () => {
 const empty = (): StoreFile => ({ subscriptions: {}, sent: {}, updateOffset: 0 });
 const cmd = (text: string, chatId = "chat-1"): Update => ({ updateId: 1, chatId, text });
 
-// Pure commands need no chain; the client is only reached by /agents.
+// /start, /list, /unwatch and an unknown command never touch the chain.
 const noChain = { client: undefined as unknown as PublicClient, identity: "0x1111111111111111111111111111111111111111" as const };
+// /watch checks the agent exists, so it needs a client. This one says every id up to 1000 is real.
+const stubChain = {
+  client: { readContract: async () => 1000n } as unknown as PublicClient,
+  identity: "0x1111111111111111111111111111111111111111" as const,
+};
 
 test("/watch adds once and is idempotent", async () => {
   const store = empty();
-  await handleCommand(cmd("/watch 4"), store, noChain);
-  const second = await handleCommand(cmd("/watch 4"), store, noChain);
+  await handleCommand(cmd("/watch 4"), store, stubChain);
+  const second = await handleCommand(cmd("/watch 4"), store, stubChain);
   expect(store.subscriptions["4"]).toEqual(["chat-1"]);
   expect(second.changed).toBe(false);
 });
@@ -85,7 +90,7 @@ test("no reply ever contains the chat id it is answering", async () => {
   const store = empty();
   store.subscriptions["4"] = ["chat-SECRET"];
   for (const text of ["/start", "/list", "/watch 4", "/unwatch 4", "/explode"]) {
-    const out = await handleCommand(cmd(text, "chat-SECRET"), store, noChain);
+    const out = await handleCommand(cmd(text, "chat-SECRET"), store, stubChain);
     expect(out.reply).not.toContain("SECRET");
   }
 });
@@ -110,4 +115,33 @@ scenario("/agents rejects anything that is not an address, without a chain call"
   });
   expect(out.reply).toMatch(/address/i);
   expect(out.changed).toBe(false);
+});
+
+scenario("/watch refuses an agent id that does not exist", async () => {
+  // Dropping the log scan removed the bound the candidate set used to have. Without a check here one
+  // chat can make the bot read thousands of nonexistent ids on every tick, forever.
+  const store = empty();
+  const deps = { client: stack.publicClient, identity: stack.identity };
+  const out = await handleCommand(cmd("/watch 99999999"), store, deps);
+  expect(out.changed).toBe(false);
+  expect(out.reply).toMatch(/does not exist|no such agent/i);
+  expect(Object.keys(store.subscriptions)).toHaveLength(0);
+});
+
+scenario("/watch accepts an agent that does exist", async () => {
+  const id = await registerAgentTo(stack, "other");
+  const store = empty();
+  const out = await handleCommand(cmd(`/watch ${id}`), store, { client: stack.publicClient, identity: stack.identity });
+  expect(out.changed).toBe(true);
+  expect(store.subscriptions[String(id)]).toEqual(["chat-1"]);
+});
+
+scenario("one chat cannot watch an unbounded number of agents", async () => {
+  const store = empty();
+  const deps = { client: stack.publicClient, identity: stack.identity };
+  const id = await registerAgentTo(stack, "other");
+  for (let i = 0; i < 25; i++) store.subscriptions[`sub-${i}`] = ["chat-1"];
+  const out = await handleCommand(cmd(`/watch ${id}`), store, deps);
+  expect(out.changed).toBe(false);
+  expect(out.reply).toMatch(/too many|limit/i);
 });

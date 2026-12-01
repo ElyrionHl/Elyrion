@@ -48,7 +48,7 @@ test("the defaults are the spec's values", () => {
   expect(cfg.dueSoonLeadSec).toBe(86_400);
   expect(cfg.healthcheckUrl).toBeNull();
   expect(cfg.heartbeatPath).toBeNull();
-  expect(cfg.ownerChatId).toBeNull();
+  expect(cfg.pollGapSec).toBe(1);
 });
 
 test("the pool and identity come from the shared loader", () => {

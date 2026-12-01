@@ -30,6 +30,14 @@ export interface CommandResult {
   changed: boolean;
 }
 
+/**
+ * How many agents one chat may watch. The log scan used to bound the set of agents the bot read every
+ * tick; dropping it removed that bound and nothing else replaced it. One scripted chat could have the
+ * bot read tens of thousands of ids forever, on the owner's RPC quota, lengthening every tick and so
+ * delaying everybody else's real reminders.
+ */
+export const MAX_WATCHED_PER_CHAT = 20;
+
 const HELP = [
   "Commands:",
   "/watch <agent id> — tell me to remind you about this agent's loans",
@@ -92,6 +100,31 @@ export async function handleCommand(u: Update, store: StoreFile, deps: CommandDe
     if (command === "/watch") {
       if (watchers.includes(u.chatId)) {
         return { reply: `Already watching agent #${agentId}.`, changed: false };
+      }
+      const mine = Object.values(store.subscriptions).filter((chats) => chats.includes(u.chatId)).length;
+      if (mine >= MAX_WATCHED_PER_CHAT) {
+        return {
+          reply: `That is too many — the limit is ${MAX_WATCHED_PER_CHAT}. Use /unwatch on one first.`,
+          changed: false,
+        };
+      }
+      // An id nobody has minted would be read on every tick for the life of the subscription.
+      let total: bigint;
+      try {
+        total = await deps.client.readContract({
+          address: deps.identity,
+          abi: identityAbi,
+          functionName: "totalAgents",
+        });
+      } catch {
+        // Fail closed. Letting it through during an outage is how a bound stops being one.
+        return {
+          reply: "I could not check that agent exists just now. Please try again in a moment.",
+          changed: false,
+        };
+      }
+      if (agentId > total) {
+        return { reply: `Agent #${agentId} does not exist yet.`, changed: false };
       }
       store.subscriptions[key] = [...watchers, u.chatId];
       return { reply: `Watching agent #${agentId}. I will tell you before its loans are due.`, changed: true };

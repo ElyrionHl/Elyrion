@@ -44,19 +44,17 @@ async function main(): Promise<number> {
 
   const pollCommands = async (): Promise<void> => {
     const store = await loadStore(config.statePath);
-    const updates = await telegram.getUpdates(store.updateOffset, POLL_TIMEOUT_SEC);
-    if (updates.length === 0) return;
+    const { updates, highestUpdateId } = await telegram.getUpdates(store.updateOffset, POLL_TIMEOUT_SEC);
+    if (highestUpdateId === 0) return;
 
-    let changed = false;
     for (const update of updates) {
       const result = await handleCommand(update, store, { client, identity: config.base.identity });
-      if (result.changed) changed = true;
       await telegram.sendMessage(update.chatId, result.reply);
-      // Advance past every update that was read, answered or not, so a restart does not replay it.
-      store.updateOffset = Math.max(store.updateOffset, update.updateId + 1);
-      changed = true;
     }
-    if (changed) await saveStore(config.statePath, store);
+    // Advanced past the highest update seen, including the stickers, joins and edits that carried no
+    // command. Advancing only past the answered ones lets a backlog of those bury the next command.
+    store.updateOffset = Math.max(store.updateOffset, highestUpdateId + 1);
+    await saveStore(config.statePath, store);
   };
 
   const ping = async (url: string): Promise<void> => {
@@ -78,6 +76,7 @@ async function main(): Promise<number> {
     now: async () => Number((await client.getBlock()).timestamp),
     intervalSec: config.intervalSec,
     jitterSec: Math.max(1, Math.round(config.intervalSec / 10)),
+    pollGapSec: config.pollGapSec,
     maxRpcFailTicks: config.maxRpcFailTicks,
     heartbeatPath: config.heartbeatPath,
     healthcheckUrl: config.healthcheckUrl,

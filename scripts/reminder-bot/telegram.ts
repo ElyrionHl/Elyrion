@@ -58,7 +58,10 @@ export function makeTelegram(token: string, fetchImpl: typeof fetch = fetch) {
     async sendMessage(chatId: string, text: string): Promise<SendOutcome> {
       try {
         const reply = await call("sendMessage", "", { chat_id: chatId, text });
-        if (reply.status === 200 && reply.ok !== false) return "sent";
+        // `ok === true`, not `!== false`: a JSON parse failure leaves `ok` undefined, so a captive
+        // portal or a proxy error page served with 200 would be recorded as confirmed and never
+        // retried. The design records a send only once Telegram confirms it; this is where it is read.
+        if (reply.status === 200 && reply.ok === true) return "sent";
         const outcome = gradeFailure(reply.status, reply.description ?? "");
         // The chat id is deliberately absent: it is personal data and the caller already knows it.
         console.error(`telegram sendMessage ${reply.status} (${outcome}): ${scrub(reply.description ?? "no reason")}`);
@@ -73,23 +76,30 @@ export function makeTelegram(token: string, fetchImpl: typeof fetch = fetch) {
      * Long polling. Returns plain text messages only: a sticker, a photo or someone joining carries no
      * command, and an edited message is not a new instruction.
      */
-    async getUpdates(offset: number, timeoutSec: number): Promise<Update[]> {
+    async getUpdates(
+      offset: number,
+      timeoutSec: number,
+    ): Promise<{ updates: Update[]; highestUpdateId: number }> {
       try {
         const reply = await call("getUpdates", `?offset=${offset}&timeout=${timeoutSec}`);
         const raw = Array.isArray(reply.result) ? reply.result : [];
         const out: Update[] = [];
+        let highestUpdateId = 0;
         for (const u of raw as { update_id?: number; message?: { chat?: { id?: number }; text?: string } }[]) {
           const id = u.update_id;
+          // Tracked for every update, not only the usable ones. getUpdates returns at most 100 per
+          // call, so a backlog of stickers or edits ahead of a command would otherwise bury it.
+          if (typeof id === "number" && id > highestUpdateId) highestUpdateId = id;
           const chat = u.message?.chat?.id;
           const text = u.message?.text;
           if (typeof id === "number" && chat !== undefined && typeof text === "string") {
             out.push({ updateId: id, chatId: String(chat), text });
           }
         }
-        return out;
+        return { updates: out, highestUpdateId };
       } catch (e) {
         console.error(`telegram getUpdates failed: ${scrub(e instanceof Error ? e.message : "unknown error")}`);
-        return [];
+        return { updates: [], highestUpdateId: 0 };
       }
     },
   };

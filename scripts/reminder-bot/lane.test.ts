@@ -15,6 +15,7 @@ function opts(over: Partial<LaneOpts> = {}): LaneOpts {
     now: async () => 1_700_000_000,
     intervalSec: 0.001,
     jitterSec: 0,
+    pollGapSec: 0.001,
     maxRpcFailTicks: 1,
     heartbeatPath: null,
     healthcheckUrl: null,
@@ -162,4 +163,19 @@ test("commands are polled even on a tick that failed, so /unwatch still works in
     }),
   );
   expect(polls).toBeGreaterThanOrEqual(2);
+});
+
+test("commands are polled repeatedly while waiting, not once per interval", async () => {
+  // A borrower who sends /watch and hears nothing for five minutes concludes the bot is dead. The wait
+  // between ticks is the overwhelming majority of the bot's life, and commands arrive during it.
+  let polls = 0;
+  await runLane(
+    opts({
+      intervalSec: 0.4,
+      pollGapSec: 0.02,
+      pollCommands: async () => void (polls += 1),
+      tick: scripted([() => {}]),
+    }),
+  );
+  expect(polls).toBeGreaterThan(3);
 });

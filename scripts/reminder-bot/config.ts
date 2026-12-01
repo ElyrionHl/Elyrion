@@ -19,9 +19,9 @@ export interface ReminderConfig {
   dueSoonLeadSec: number;
   healthcheckUrl: string | null;
   heartbeatPath: string | null;
-  /** Chat to report operational trouble to. Not a borrower; the owner. */
-  ownerChatId: string | null;
   statePath: string;
+  /** Seconds between command polls while waiting for the next tick. */
+  pollGapSec: number;
   maxRpcFailTicks: number;
   overdueRepeatSec: number;
   overdueRepeatCap: number;
@@ -64,8 +64,8 @@ export function loadReminderConfig(env: NodeJS.ProcessEnv = process.env): Remind
     dueSoonLeadSec: positiveInt(env, "ELYRION_REMINDER_LEAD_SEC", 86_400),
     healthcheckUrl: optional(env, "ELYRION_HEALTHCHECK_URL"),
     heartbeatPath: optional(env, "ELYRION_REMINDER_HEARTBEAT"),
-    ownerChatId: optional(env, "ELYRION_OWNER_CHAT_ID"),
     statePath: optional(env, "ELYRION_REMINDER_STATE") ?? ".elyrion-reminder-state.json",
+    pollGapSec: positiveInt(env, "ELYRION_REMINDER_POLL_GAP_SEC", 1),
     maxRpcFailTicks: positiveInt(env, "ELYRION_REMINDER_MAX_RPC_FAIL", 4),
     overdueRepeatSec: positiveInt(env, "ELYRION_REMINDER_OVERDUE_EVERY_SEC", 3600),
     overdueRepeatCap: positiveInt(env, "ELYRION_REMINDER_OVERDUE_CAP", 24),
