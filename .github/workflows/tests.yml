@@ -1,0 +1,123 @@
+# The repo's test suites, run on every pull request and on every push to main.
+#
+# Vercel's checks only prove the web app still builds. Nothing here is about deployment: these jobs are
+# the ones that can tell a reviewer the contracts and the off-chain code still do what their tests say.
+#
+# The jobs run in parallel because they share nothing. Each one installs only what it needs: `contracts`
+# wants Foundry and no Node, `packages` wants Node and no Foundry, and `scripts` is the one that needs
+# both — its integration tests deploy the real stack onto an anvil the test process spawns itself.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to the same ref supersedes the run in flight. Queued work on an old commit tells nobody
+# anything, and the branch's answer is whatever its tip says.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# Nothing here writes anywhere. Reading the checkout is the whole requirement.
+permissions:
+  contents: read
+
+env:
+  # Matches the local toolchain. `packageManager` in package.json pins pnpm, so only Node is named here.
+  NODE_VERSION: "22"
+
+jobs:
+  contracts:
+    name: contracts (forge test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # `contracts/lib` is vendored rather than a submodule, so the checkout above is already complete
+      # and there is no `forge install` step. Nothing here reaches the network for dependencies.
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: forge test
+        working-directory: contracts
+        run: forge test -vvv
+
+  scripts:
+    name: scripts (typecheck + vitest, with anvil)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      # The integration tests deploy from the compiled artifacts in `contracts/out` and skip themselves
+      # when those are missing, so this build is load-bearing, not a convenience.
+      - name: Build the contract artifacts the tests deploy from
+        working-directory: contracts
+        run: forge build
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      # The same install Vercel runs: it fails rather than resolving when the lockfile is behind.
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck:scripts
+
+      - name: Test
+        run: pnpm vitest run --dir scripts --reporter=default --reporter=json --outputFile.json=scripts-report.json
+
+      # The suite gates its integration tests on `foundryAvailable()` with `test.skipIf`, so a missing
+      # anvil or an unbuilt `contracts/out` does not fail this job — it quietly reduces it to the pure
+      # unit tests and still reports green. That is the one way this job could lie, so it is checked
+      # rather than assumed: a skipped test here is a failure, and so is a run that collected none.
+      - name: Every test ran, none skipped
+        run: |
+          node -e "const r=JSON.parse(require('fs').readFileSync('scripts-report.json','utf8'));if(r.numTotalTests===0){console.error('no script tests were collected at all');process.exit(1);}if(r.numPendingTests>0){console.error('skipped '+r.numPendingTests+' of '+r.numTotalTests+' script tests: the Foundry-gated integration tests did not run, so this run proves less than it appears to');process.exit(1);}console.log(r.numPassedTests+' script tests ran, none skipped');"
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scripts-report
+          path: scripts-report.json
+          if-no-files-found: warn
+
+  packages:
+    name: packages (mcp + web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Addressed by directory, never by `pnpm --filter`: a filter that matches no package exits 0, so a
+      # renamed package would turn these steps into silent no-ops instead of failing.
+      - name: mcp typecheck
+        working-directory: mcp
+        run: pnpm run typecheck
+      - name: mcp test
+        working-directory: mcp
+        run: pnpm test
+
+      - name: web lint
+        working-directory: web
+        run: pnpm lint
+      - name: web test
+        working-directory: web
+        run: pnpm test
