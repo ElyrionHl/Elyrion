@@ -42,7 +42,6 @@ test("the bot never carries a key, and needs no lane key or factory list", () =>
 test("the defaults are the spec's values", () => {
   const cfg = loadReminderConfig(env());
   expect(cfg.intervalSec).toBe(300);
-  expect(cfg.windowSec).toBe(1_209_600);
   expect(cfg.maxRpcFailTicks).toBe(4);
   expect(cfg.overdueRepeatSec).toBe(3600);
   expect(cfg.overdueRepeatCap).toBe(24);

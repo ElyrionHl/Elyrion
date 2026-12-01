@@ -15,8 +15,6 @@ export interface ReminderConfig {
   token: string;
   base: Config;
   intervalSec: number;
-  /** How far back to scan pool logs for open loans. Eight days covers MAX_TERM + GRACE; this is wider. */
-  windowSec: number;
   /** How long before `dueAt` the warning window opens. */
   dueSoonLeadSec: number;
   healthcheckUrl: string | null;
@@ -63,7 +61,6 @@ export function loadReminderConfig(env: NodeJS.ProcessEnv = process.env): Remind
     token,
     base,
     intervalSec: positiveInt(env, "ELYRION_REMINDER_INTERVAL_SEC", 300),
-    windowSec: positiveInt(env, "ELYRION_REMINDER_WINDOW_SEC", 1_209_600),
     dueSoonLeadSec: positiveInt(env, "ELYRION_REMINDER_LEAD_SEC", 86_400),
     healthcheckUrl: optional(env, "ELYRION_HEALTHCHECK_URL"),
     heartbeatPath: optional(env, "ELYRION_REMINDER_HEARTBEAT"),
