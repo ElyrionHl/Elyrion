@@ -38,6 +38,22 @@ export async function registerAgentTo(stack: Stack, which: "other" | "operator" 
   return (event.args as { agentId: bigint }).agentId;
 }
 
+/** Moves an agent to another address. An agent is an NFT, so current ownership is not where it started. */
+export async function transferAgent(
+  stack: Stack,
+  from: "other" | "operator" | "owner",
+  to: Address,
+  agentId: bigint,
+): Promise<void> {
+  const wallet = stack.wallets[from];
+  await stack.send(wallet, {
+    address: stack.identity,
+    abi: identityAbi,
+    functionName: "transferFrom",
+    args: [wallet.account!.address, to, agentId],
+  });
+}
+
 /**
  * The whole path a real borrower walks: register, ask for a line, have it backed, draw the loan.
  * `termSec` is seconds, as `pool.borrow` takes it — not days.
