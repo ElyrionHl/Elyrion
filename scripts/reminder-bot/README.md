@@ -49,6 +49,18 @@ warns at startup if you have not set one.
 
 ### 3. Set the environment
 
+Copy `scripts/reminder-bot/.env.example` to `scripts/reminder-bot/.env` and fill in the blanks. `pnpm bot`
+loads that file through Node's own `--env-file-if-exists`, so there is no dependency to install, nothing to
+export, and no Windows environment variable to fight — and the token never passes through a shell command,
+where it would end up in history.
+
+`.env` is gitignored by the `.env*` rule at the top of `.gitignore`, which the negation on the next line
+keeps from swallowing `.env.example` too. A test pins both rules, because the live file holds the token.
+
+Only two lines actually need you: the token, and the dead-man's-switch URL. Everything else has a working
+default or is a public address.
+
+
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `ELYRION_TELEGRAM_TOKEN` | yes | the bot token from @BotFather |
@@ -64,6 +76,8 @@ warns at startup if you have not set one.
 | `ELYRION_REMINDER_POLL_GAP_SEC` | no | default 1, the pause between command polls while waiting |
 | `ELYRION_REMINDER_STATE` | no | default `.elyrion-reminder-state.json` |
 | `ELYRION_REMINDER_HEARTBEAT` | no | a file holding the last successful tick, for local diagnosis |
+
+Every variable below can be set in `.env` instead of the environment; the table is the reference.
 
 The site shows the link to the bot only when `NEXT_PUBLIC_REMINDER_BOT` is set to its handle, in the web
 app's environment — it is listed in `web/.env.example`. Unset, the feature is hidden rather than broken,
@@ -114,6 +128,11 @@ reveals nothing the chain does not already publish and costs its owner nothing �
 would drag a wallet and a signing page into a flow whose appeal is that it needs neither.
 
 ## Privacy
+
+**Never paste the token anywhere but `.env`.** Not into a chat, not into a commit, not into a command. It is
+the only secret this service holds, and anyone who has it can message every subscriber. If it is ever
+exposed, revoke it with `/revoke` in @BotFather and put the new one in `.env`.
+
 
 **The state file holds Telegram chat ids, which are personal data.** It is gitignored at its default path.
 Do not commit it, do not paste it, and do not put it anywhere backed up to a shared place. Nothing in the
